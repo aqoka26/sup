@@ -1,0 +1,324 @@
+/**
+ * @volt/validation — Zod-схемы запросов API, общие для Workers и мобильного клиента.
+ */
+import { z } from 'zod';
+import {
+  ACTIVITY_LEVELS,
+  BMR_SEX_VALUES,
+  EXPERIENCE_LEVELS,
+  GOAL_TYPES,
+  LOAD_TYPES,
+  LOCALES,
+  SET_TYPES,
+  SYNC_ENTITIES,
+  SYNC_OPERATIONS,
+  TRAINING_LOCATIONS,
+  UNIT_SYSTEMS,
+} from '@volt/types';
+
+export const uuid = z.uuid();
+export const isoTimestamp = z.iso.datetime({ offset: false });
+export const localDate = z.iso.date();
+const shortText = (max: number) => z.string().trim().max(max);
+const tagList = z.array(shortText(60).min(1)).max(50);
+
+// ───────────────────────── Auth ─────────────────────────
+
+export const passwordSchema = z
+  .string()
+  .min(10, 'PASSWORD_TOO_SHORT')
+  .max(128, 'PASSWORD_TOO_LONG');
+
+export const emailSchema = z.string().trim().toLowerCase().pipe(z.email().max(254));
+
+export const deviceInfoSchema = z.object({
+  deviceName: shortText(80).optional(),
+  platform: z.enum(['android', 'ios', 'web']).optional(),
+});
+
+export const googleSignInSchema = deviceInfoSchema.extend({
+  idToken: z.string().min(20).max(4096),
+  /** Nonce, переданный в запрос авторизации Google (защита от повтора). */
+  nonce: z.string().min(16).max(128).optional(),
+});
+
+export const emailRegisterSchema = deviceInfoSchema.extend({
+  email: emailSchema,
+  password: passwordSchema,
+  displayName: shortText(60).optional(),
+});
+
+export const emailLoginSchema = deviceInfoSchema.extend({
+  email: emailSchema,
+  password: z.string().min(1).max(128),
+});
+
+export const guestSignInSchema = deviceInfoSchema;
+
+export const refreshSchema = z.object({
+  refreshToken: z.string().min(32).max(512),
+});
+
+export const verifyEmailSchema = z.object({ token: z.string().min(32).max(256) });
+export const requestPasswordResetSchema = z.object({ email: emailSchema });
+export const resetPasswordSchema = z.object({
+  token: z.string().min(32).max(256),
+  password: passwordSchema,
+});
+
+// ───────────────────────── Profile & goals ─────────────────────────
+
+export const profileDataSchema = z.object({
+  displayName: shortText(60),
+  birthDate: localDate.nullable(),
+  bmrSex: z.enum(BMR_SEX_VALUES).nullable(),
+  heightCm: z.number().min(100).max(250).nullable(),
+  currentWeightKg: z.number().min(25).max(350).nullable(),
+  targetWeightKg: z.number().min(25).max(350).nullable(),
+  activityLevel: z.enum(ACTIVITY_LEVELS).nullable(),
+  experienceLevel: z.enum(EXPERIENCE_LEVELS).nullable(),
+  trainingLocation: z.enum(TRAINING_LOCATIONS).nullable(),
+  trainingDaysPerWeek: z.number().int().min(1).max(7).nullable(),
+  sessionDurationMin: z.number().int().min(10).max(240).nullable(),
+  equipment: tagList,
+  foodPreferences: tagList,
+  allergies: tagList,
+  dietaryRestrictions: tagList,
+  injuries: tagList,
+  sleepTargetHours: z.number().min(3).max(14).nullable(),
+  unitSystem: z.enum(UNIT_SYSTEMS),
+  locale: z.enum(LOCALES),
+  timezone: z.string().min(1).max(64),
+  onboardingCompletedAt: isoTimestamp.nullable(),
+});
+export type ProfileData = z.infer<typeof profileDataSchema>;
+
+export const profilePatchSchema = profileDataSchema.partial().extend({
+  /** Оптимистическая блокировка: версия, на которой основано изменение. */
+  baseVersion: z.number().int().min(0),
+});
+
+export const goalDataSchema = z.object({
+  goalType: z.enum(GOAL_TYPES),
+  calories: z.number().int().min(800).max(8000),
+  proteinG: z.number().int().min(0).max(600),
+  fatG: z.number().int().min(0).max(400),
+  carbsG: z.number().int().min(0).max(1200),
+  waterMl: z.number().int().min(0).max(10000),
+  manualCalories: z.boolean(),
+  isActive: z.boolean(),
+  startedAt: isoTimestamp,
+});
+export type GoalData = z.infer<typeof goalDataSchema>;
+
+// ───────────────────────── Journal entities ─────────────────────────
+
+export const waterEntryDataSchema = z.object({
+  localDate,
+  amountMl: z.number().int().min(1).max(5000),
+  consumedAt: isoTimestamp,
+});
+export type WaterEntryData = z.infer<typeof waterEntryDataSchema>;
+
+export const MEASUREMENT_METRICS = [
+  'weight',
+  'body_fat_percent',
+  'chest',
+  'waist',
+  'hips',
+  'neck',
+  'shoulders',
+  'biceps',
+  'forearm',
+  'quadriceps',
+  'calf',
+] as const;
+const PAIRED_METRICS = new Set(['biceps', 'forearm', 'quadriceps', 'calf']);
+
+export const measurementValueSchema = z
+  .object({
+    metric: z.enum(MEASUREMENT_METRICS),
+    side: z.enum(['none', 'left', 'right']).default('none'),
+    value: z.number().positive().max(1000),
+    unit: z.enum(['kg', 'lb', 'cm', 'in', 'percent']),
+    method: z
+      .enum(['bia_scale', 'calipers', 'dexa', 'navy_formula', 'visual_estimate', 'other'])
+      .nullable()
+      .optional(),
+  })
+  .superRefine((v, ctx) => {
+    const expectedUnits =
+      v.metric === 'weight'
+        ? ['kg', 'lb']
+        : v.metric === 'body_fat_percent'
+          ? ['percent']
+          : ['cm', 'in'];
+    if (!expectedUnits.includes(v.unit))
+      ctx.addIssue({ code: 'custom', message: 'UNIT_MISMATCH', path: ['unit'] });
+    if (v.side !== 'none' && !PAIRED_METRICS.has(v.metric)) {
+      ctx.addIssue({ code: 'custom', message: 'SIDE_NOT_APPLICABLE', path: ['side'] });
+    }
+    if (v.metric === 'body_fat_percent' && v.value > 75) {
+      ctx.addIssue({ code: 'custom', message: 'BODY_FAT_OUT_OF_RANGE', path: ['value'] });
+    }
+  });
+
+export const bodyMeasurementDataSchema = z
+  .object({
+    localDate,
+    measuredAt: isoTimestamp,
+    note: shortText(500).nullable(),
+    source: z.enum(['manual', 'health_connect', 'import']).default('manual'),
+    values: z.array(measurementValueSchema).min(1).max(30),
+  })
+  .superRefine((m, ctx) => {
+    const keys = new Set<string>();
+    for (const v of m.values) {
+      const k = `${v.metric}:${v.side}`;
+      if (keys.has(k))
+        ctx.addIssue({ code: 'custom', message: 'DUPLICATE_METRIC', path: ['values'] });
+      keys.add(k);
+    }
+  });
+export type BodyMeasurementData = z.infer<typeof bodyMeasurementDataSchema>;
+
+const nutrientValue = z.number().min(0).max(100000).nullable();
+
+export const foodEntryDataSchema = z.object({
+  localDate,
+  mealTypeId: z.string().min(1).max(64),
+  productId: z.string().max(64).nullable(),
+  userProductId: uuid.nullable(),
+  recipeId: z.string().max(64).nullable(),
+  name: shortText(160).min(1),
+  amount: z.number().min(0).max(100000),
+  unit: z.enum(['g', 'ml', 'serving', 'kcal_quick']),
+  calories: nutrientValue,
+  proteinG: nutrientValue,
+  fatG: nutrientValue,
+  carbsG: nutrientValue,
+  fiberG: nutrientValue,
+  sugarG: nutrientValue,
+  saltG: nutrientValue,
+  saturatedFatG: nutrientValue,
+  source: z.enum([
+    'database',
+    'user_input',
+    'label_ocr',
+    'photo_estimate',
+    'menu',
+    'receipt',
+    'recipe',
+    'quick_add',
+  ]),
+  isEstimate: z.boolean(),
+  eatenAt: isoTimestamp,
+});
+export type FoodEntryData = z.infer<typeof foodEntryDataSchema>;
+
+export const workoutSessionDataSchema = z.object({
+  programDayId: z.string().max(64).nullable(),
+  name: shortText(120).min(1),
+  status: z.enum(['active', 'completed', 'abandoned']),
+  localDate,
+  startedAt: isoTimestamp,
+  finishedAt: isoTimestamp.nullable(),
+  pausedTotalMs: z.number().int().min(0),
+  perceivedDifficulty: z.number().int().min(1).max(10).nullable(),
+  bodyweightKg: z.number().min(25).max(350).nullable(),
+  notes: shortText(2000).nullable(),
+});
+export type WorkoutSessionData = z.infer<typeof workoutSessionDataSchema>;
+
+export const workoutSessionExerciseDataSchema = z
+  .object({
+    sessionId: uuid,
+    exerciseId: z.string().max(64).nullable(),
+    userExerciseId: uuid.nullable(),
+    sortOrder: z.number().int().min(0).max(500),
+    supersetGroup: z.number().int().min(0).max(100).nullable(),
+    repMin: z.number().int().min(1).max(100).nullable(),
+    repMax: z.number().int().min(1).max(100).nullable(),
+    restSec: z.number().int().min(0).max(1800).nullable(),
+    notes: shortText(1000).nullable(),
+  })
+  .refine((v) => (v.exerciseId === null) !== (v.userExerciseId === null), {
+    message: 'EXACTLY_ONE_EXERCISE_REF',
+  })
+  .refine((v) => v.repMin === null || v.repMax === null || v.repMin <= v.repMax, {
+    message: 'REP_RANGE_INVALID',
+  });
+export type WorkoutSessionExerciseData = z.infer<typeof workoutSessionExerciseDataSchema>;
+
+export const workoutSetDataSchema = z.object({
+  sessionExerciseId: uuid,
+  setIndex: z.number().int().min(0).max(200),
+  setType: z.enum(SET_TYPES),
+  loadType: z.enum(LOAD_TYPES),
+  weightKg: z.number().min(0).max(1000).nullable(),
+  reps: z.number().int().min(0).max(1000).nullable(),
+  durationSec: z.number().int().min(0).max(86400).nullable(),
+  distanceM: z.number().min(0).max(1_000_000).nullable(),
+  rpe: z.number().min(1).max(10).nullable(),
+  rir: z.number().int().min(0).max(10).nullable(),
+  unilateral: z.boolean(),
+  completed: z.boolean(),
+  completedAt: isoTimestamp.nullable(),
+});
+export type WorkoutSetData = z.infer<typeof workoutSetDataSchema>;
+
+const score = z.number().int().min(1).max(5).nullable();
+export const recoveryEntryDataSchema = z.object({
+  localDate,
+  sleepQuality: score,
+  fatigue: score,
+  stress: score,
+  soreness: score,
+  readiness: score,
+  notes: shortText(1000).nullable(),
+});
+export type RecoveryEntryData = z.infer<typeof recoveryEntryDataSchema>;
+
+/** Схема данных для каждой синхронизируемой сущности. */
+export const syncEntityDataSchemas = {
+  profiles: profileDataSchema,
+  user_goals: goalDataSchema,
+  water_entries: waterEntryDataSchema,
+  body_measurements: bodyMeasurementDataSchema,
+  food_entries: foodEntryDataSchema,
+  workout_sessions: workoutSessionDataSchema,
+  workout_session_exercises: workoutSessionExerciseDataSchema,
+  workout_sets: workoutSetDataSchema,
+  recovery_entries: recoveryEntryDataSchema,
+} as const satisfies Record<(typeof SYNC_ENTITIES)[number], z.ZodType>;
+
+// ───────────────────────── Sync ─────────────────────────
+
+export const SYNC_PUSH_MAX_CHANGES = 100;
+export const SYNC_PULL_MAX_LIMIT = 500;
+
+export const syncChangeSchema = z.object({
+  changeId: uuid,
+  entity: z.enum(SYNC_ENTITIES),
+  entityId: uuid,
+  op: z.enum(SYNC_OPERATIONS),
+  baseVersion: z.number().int().min(0),
+  data: z.record(z.string(), z.unknown()).nullable(),
+  clientUpdatedAt: isoTimestamp,
+});
+
+export const syncPushSchema = z.object({
+  changes: z.array(syncChangeSchema).min(1).max(SYNC_PUSH_MAX_CHANGES),
+});
+
+export const syncPullQuerySchema = z.object({
+  cursor: z.coerce.number().int().min(0).default(0),
+  limit: z.coerce.number().int().min(1).max(SYNC_PULL_MAX_LIMIT).default(200),
+});
+
+/** Проверяет `data` изменения схемой соответствующей сущности. */
+export function parseSyncData(entity: (typeof SYNC_ENTITIES)[number], data: unknown) {
+  return syncEntityDataSchemas[entity].safeParse(data);
+}
+
+export { z };

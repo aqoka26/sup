@@ -1,0 +1,96 @@
+# API v1
+
+База: `https://<worker>/api/v1`. Формат — JSON. Авторизация — `Authorization: Bearer <accessToken>`.
+
+## Ошибки
+
+```json
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Некорректные данные запроса",
+    "request_id": "…",
+    "retryable": false,
+    "details": []
+  }
+}
+```
+
+`request_id` совпадает с заголовком `X-Request-Id`. Stack trace клиенту не передаётся.
+
+| Код                                                | HTTP | Когда                                                      |
+| -------------------------------------------------- | ---- | ---------------------------------------------------------- |
+| VALIDATION_ERROR                                   | 400  | тело/параметры не прошли Zod                               |
+| UNAUTHORIZED / TOKEN_EXPIRED / INVALID_CREDENTIALS | 401  | нет/неверный/просроченный токен, неверный пароль           |
+| FORBIDDEN / ACCOUNT_BLOCKED                        | 403  | нет прав, аккаунт заблокирован                             |
+| NOT_FOUND                                          | 404  | ресурса нет **или он чужой** (не раскрываем существование) |
+| CONFLICT / EMAIL_TAKEN                             | 409  |                                                            |
+| PAYLOAD_TOO_LARGE                                  | 413  | JSON > 512 КБ                                              |
+| RATE_LIMITED                                       | 429  | с заголовком `Retry-After`, `retryable: true`              |
+| GOOGLE_NOT_CONFIGURED                              | 503  | не задан `GOOGLE_CLIENT_IDS`                               |
+
+## Реализовано (этап 1)
+
+| Метод и путь                        | Авторизация            | Лимит        | Описание                                                                                       |
+| ----------------------------------- | ---------------------- | ------------ | ---------------------------------------------------------------------------------------------- |
+| `GET /health`                       | —                      | —            | Проверка доступности                                                                           |
+| `POST /auth/guest`                  | —                      | 5/час/IP     | Гостевой аккаунт → токены (201)                                                                |
+| `POST /auth/google`                 | — (или гостевой токен) | 30/мин/IP    | `{ idToken, nonce?, deviceName?, platform? }`. С гостевым токеном — превращает гостя в аккаунт |
+| `POST /auth/email/register`         | — (или гостевой токен) | 5/час/IP     | `{ email, password (≥10), displayName? }`                                                      |
+| `POST /auth/email/login`            | —                      | 10/15 мин/IP | `{ email, password }`                                                                          |
+| `POST /auth/refresh`                | —                      | 30/мин/IP    | `{ refreshToken }` → новая пара, старый refresh отзывается                                     |
+| `POST /auth/logout`                 | user                   |              | Отзывает текущую сессию (204)                                                                  |
+| `GET /auth/sessions`                | user                   |              | Активные сессии (устройства)                                                                   |
+| `DELETE /auth/sessions/:id`         | user                   |              | Отзыв своей сессии                                                                             |
+| `POST /auth/sessions/revoke-others` | user                   |              | Выход на других устройствах                                                                    |
+| `GET /users/me`                     | user                   |              | Пользователь, роли, профиль, активная цель                                                     |
+| `POST /sync/push`                   | user                   | 120/мин/user | До 100 изменений из outbox                                                                     |
+| `GET /sync/pull?cursor=&limit=`     | user                   | 240/мин/user | Изменения после курсора (≤ 500)                                                                |
+| `GET /sync/status`                  | user                   |              | Последний курсор, число открытых конфликтов                                                    |
+| `POST /account/delete`              | user                   | 3/час/user   | `{ "confirm": "DELETE" }` — удаляет файлы R2 и все строки пользователя                         |
+
+Ответ токенов:
+
+```json
+{
+  "accessToken": "…",
+  "accessTokenExpiresIn": 900,
+  "refreshToken": "…",
+  "refreshTokenExpiresAt": "…",
+  "user": { "id": "…", "roles": ["user"], "isGuest": false, "email": "…", "emailVerified": false }
+}
+```
+
+### Синхронизация
+
+`POST /sync/push`
+
+```json
+{
+  "changes": [
+    {
+      "changeId": "uuid",
+      "entity": "water_entries",
+      "entityId": "uuid",
+      "op": "upsert",
+      "baseVersion": 0,
+      "data": { "localDate": "2026-11-27", "amountMl": 250, "consumedAt": "…" },
+      "clientUpdatedAt": "…"
+    }
+  ]
+}
+```
+
+Результат для каждого изменения: `applied` (+`version`), `duplicate`, `rejected` (+`errorCode`:
+`VALIDATION_ERROR`, `NOT_FOUND`, `NOT_DELETABLE`, `NOT_CREATABLE`, `REFERENCE_NOT_FOUND:<field>`,
+`CONSTRAINT_VIOLATION`), `conflict` (+`resolution`: `server_wins` | `manual` | `retry`, +`serverRecord`).
+
+Сущности и схемы данных — `packages/validation` (`syncEntityDataSchemas`): `profiles`, `user_goals`,
+`water_entries`, `body_measurements`, `food_entries`, `workout_sessions`, `workout_session_exercises`,
+`workout_sets`, `recovery_entries`.
+
+## Запланировано
+
+Маршруты из спецификации (`/exercises`, `/workout-programs`, `/products/*`, `/nutrition/*`, `/recipes`,
+`/meal-plans`, `/media/*`, `/ai/*`, `/export`, `/import`, `/admin/*` и др.) добавляются по этапам —
+см. [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md). OpenAPI-документ будет генерироваться из Zod-схем.

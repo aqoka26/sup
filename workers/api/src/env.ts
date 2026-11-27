@@ -1,0 +1,35 @@
+import type { UserRole } from '@volt/types';
+
+/** Bindings and variables of the API Worker (see wrangler.jsonc). */
+export interface Env {
+  DB: D1Database;
+  CACHE: KVNamespace;
+  MEDIA_PRIVATE: R2Bucket;
+  MEDIA_PUBLIC: R2Bucket;
+
+  APP_ENV: string;
+  GOOGLE_CLIENT_IDS: string;
+  CORS_ORIGINS: string;
+  ACCESS_TOKEN_TTL_SEC: string;
+  REFRESH_TOKEN_TTL_DAYS: string;
+
+  /** Secret (wrangler secret put AUTH_SECRET): HMAC key for access tokens. */
+  AUTH_SECRET: string;
+}
+
+export interface AuthUser {
+  id: string;
+  roles: UserRole[];
+  isGuest: boolean;
+  sessionId: string;
+}
+
+export interface AppVariables {
+  requestId: string;
+  user: AuthUser;
+}
+
+export interface AppEnv {
+  Bindings: Env;
+  Variables: AppVariables;
+}

@@ -1,6 +1,6 @@
 # Развёртывание
 
-> Ничего из этого ещё не выполнялось на реальном аккаунте Cloudflare. Команды проверены по документации Wrangler 4.
+> Окружение development развёрнуто 2026-11-27 (см. DEVELOPMENT_STATUS.md). staging и production ещё не создавались.
 
 ## 1. Ресурсы Cloudflare (один раз на окружение)
 
@@ -57,4 +57,15 @@ curl https://volt-fit-api-staging.<subdomain>.workers.dev/api/v1/health
 
 ## 5. Android (EAS)
 
-Появится вместе с `apps/mobile` (этап 1, следующая часть): профили `development` (dev client), `preview` (APK), `production` (AAB).
+`apps/mobile/eas.json`: профили `development` (dev client, APK), `preview` (APK для установки на телефон),
+`production` (AAB для Google Play). Адрес API передаётся через `EXPO_PUBLIC_API_URL` (по умолчанию — development Worker).
+Секретов в приложении нет.
+
+```bash
+cd apps/mobile
+npx eas-cli login              # нужен аккаунт expo.dev
+npx eas-cli init               # привяжет проект к expo.dev
+npx eas-cli build -p android --profile preview
+```
+
+Сборка APK ещё не выполнялась: нужен аккаунт expo.dev владельца.

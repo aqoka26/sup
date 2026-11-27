@@ -1,0 +1,6 @@
+# Минимальная конфигурация для `supabase start` / `supabase db push`.
+project_id = "sup-fitness"
+
+[auth]
+enabled = true
+enable_anonymous_sign_ins = true

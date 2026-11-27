@@ -23,11 +23,16 @@
       "migrations_dir": "../../migrations/d1",
     },
   ],
-  "kv_namespaces": [{ "binding": "CACHE", "id": "26998f69429a42e98bb874f829ed300b" }],
-  "r2_buckets": [
-    { "binding": "MEDIA_PRIVATE", "bucket_name": "volt-fit-media-private" },
-    { "binding": "MEDIA_PUBLIC", "bucket_name": "volt-fit-media-public" },
+  "kv_namespaces": [
+    { "binding": "CACHE", "id": "26998f69429a42e98bb874f829ed300b" },
+    // Файлы (фото, экспорты) без R2: бесплатный план, без привязки карты.
+    { "binding": "MEDIA_KV", "id": "4f1efd47fc564b6782aac1555b6d9cd2" },
   ],
+  // R2 необязателен. Когда R2 будет включён в аккаунте, раскомментируй — файлы пойдут в R2:
+  // "r2_buckets": [
+  //   { "binding": "MEDIA_PRIVATE", "bucket_name": "volt-fit-media-private" },
+  //   { "binding": "MEDIA_PUBLIC", "bucket_name": "volt-fit-media-public" },
+  // ],
   "env": {
     "staging": {
       "name": "volt-fit-api-staging",
@@ -46,10 +51,9 @@
           "migrations_dir": "../../migrations/d1",
         },
       ],
-      "kv_namespaces": [{ "binding": "CACHE", "id": "00000000000000000000000000000000" }],
-      "r2_buckets": [
-        { "binding": "MEDIA_PRIVATE", "bucket_name": "volt-fit-media-private-staging" },
-        { "binding": "MEDIA_PUBLIC", "bucket_name": "volt-fit-media-public-staging" },
+      "kv_namespaces": [
+        { "binding": "CACHE", "id": "00000000000000000000000000000000" },
+        { "binding": "MEDIA_KV", "id": "00000000000000000000000000000000" },
       ],
     },
     "production": {
@@ -69,10 +73,9 @@
           "migrations_dir": "../../migrations/d1",
         },
       ],
-      "kv_namespaces": [{ "binding": "CACHE", "id": "00000000000000000000000000000000" }],
-      "r2_buckets": [
-        { "binding": "MEDIA_PRIVATE", "bucket_name": "volt-fit-media-private-production" },
-        { "binding": "MEDIA_PUBLIC", "bucket_name": "volt-fit-media-public-production" },
+      "kv_namespaces": [
+        { "binding": "CACHE", "id": "00000000000000000000000000000000" },
+        { "binding": "MEDIA_KV", "id": "00000000000000000000000000000000" },
       ],
     },
   },

@@ -20,10 +20,14 @@ pnpm exec wrangler kv namespace create CACHE --env staging
 pnpm exec wrangler kv namespace create CACHE --env production
 # → впиши id в wrangler.jsonc
 
-# R2
+# KV для файлов (используется, пока R2 не подключён)
+pnpm exec wrangler kv namespace create MEDIA_KV
+# → впиши id в wrangler.jsonc
+
+# R2 (необязательно; требует включения R2 в панели Cloudflare)
 pnpm exec wrangler r2 bucket create volt-fit-media-private
 pnpm exec wrangler r2 bucket create volt-fit-media-public
-# (и *-staging, *-production)
+# → раскомментируй r2_buckets в wrangler.jsonc
 ```
 
 ## 2. Секреты и переменные

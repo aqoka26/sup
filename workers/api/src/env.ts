@@ -4,8 +4,11 @@ import type { UserRole } from '@volt/types';
 export interface Env {
   DB: D1Database;
   CACHE: KVNamespace;
-  MEDIA_PRIVATE: R2Bucket;
-  MEDIA_PUBLIC: R2Bucket;
+  /** Файлы в KV — используются, когда R2 не подключён (бесплатный план без карты). */
+  MEDIA_KV: KVNamespace;
+  /** Необязательно: R2-бакеты. Если заданы, файлы хранятся в R2 вместо KV. */
+  MEDIA_PRIVATE?: R2Bucket;
+  MEDIA_PUBLIC?: R2Bucket;
 
   APP_ENV: string;
   GOOGLE_CLIENT_IDS: string;

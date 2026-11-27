@@ -9,6 +9,7 @@ import { byUser, rateLimit } from '../middleware/rate-limit';
 import { SyncRepository } from '../repositories/sync';
 import { ENTITY_DEFS, rowToData } from '../repositories/sync-entities';
 import { UsersRepository } from '../repositories/users';
+import { privateMediaStorage } from '../services/media-storage';
 import { parseJson, parseQuery } from '../validation/validate';
 
 export const meRoutes = new Hono<AppEnv>()
@@ -70,10 +71,9 @@ export const meRoutes = new Hono<AppEnv>()
     await parseJson(c, z.object({ confirm: z.literal('DELETE') }));
     const userId = c.get('user').id;
     const users = new UsersRepository(c.env.DB);
-    // Сначала удаляем приватные файлы из R2, затем строки в D1 (каскад внешних ключей).
+    // Сначала удаляем приватные файлы из хранилища (R2 или KV), затем строки в D1 (каскад FK).
     const keys = await users.listPrivateMediaKeys(userId);
-    for (let i = 0; i < keys.length; i += 1000)
-      await c.env.MEDIA_PRIVATE.delete(keys.slice(i, i + 1000));
+    await privateMediaStorage(c.env).delete(keys);
     await users.hardDelete(userId, c.get('requestId'));
     return c.json({ deleted: true, filesDeleted: keys.length });
   });

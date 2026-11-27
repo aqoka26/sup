@@ -4,6 +4,7 @@ import { secureHeaders } from 'hono/secure-headers';
 import type { AppEnv } from './env';
 import { ApiError, errorBody } from './errors';
 import { authRoutes } from './routes/auth';
+import { catalogRoutes } from './routes/catalog';
 import { meRoutes } from './routes/me';
 
 export function createApp() {
@@ -36,6 +37,7 @@ export function createApp() {
   const v1 = new Hono<AppEnv>()
     .get('/health', (c) => c.json({ status: 'ok', env: c.env.APP_ENV }))
     .route('/auth', authRoutes)
+    .route('/catalog', catalogRoutes)
     .route('/', meRoutes);
 
   app.route('/api/v1', v1);

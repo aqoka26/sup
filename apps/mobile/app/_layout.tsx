@@ -38,6 +38,11 @@ function Navigator() {
       <Stack.Screen name="log-weight" options={{ presentation: 'modal', title: 'Записать вес' }} />
       <Stack.Screen name="water" options={{ presentation: 'modal', title: 'Вода' }} />
       <Stack.Screen name="conflicts" options={{ title: 'Конфликты синхронизации' }} />
+      <Stack.Screen name="programs/index" options={{ title: 'Программы' }} />
+      <Stack.Screen name="programs/[id]" options={{ title: 'Программа' }} />
+      <Stack.Screen name="exercises/index" options={{ title: 'Упражнения' }} />
+      <Stack.Screen name="exercises/[id]" options={{ title: 'Упражнение' }} />
+      <Stack.Screen name="workout/[id]" options={{ title: 'Тренировка' }} />
     </Stack>
   );
 }

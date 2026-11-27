@@ -15,6 +15,7 @@ import { useAccount, useLiveQuery } from '../../src/state/AppProvider';
 import { Button, Card, ErrorText, ProgressBar, Row, Screen } from '../../src/ui/components';
 import { formatToday, GOAL_LABELS, greeting } from '../../src/ui/labels';
 import { CalorieRing, MacroBars } from '../../src/ui/MacroBars';
+import { ActiveWorkoutBanner } from '../../src/ui/ActiveWorkoutBanner';
 import { SyncIndicator } from '../../src/ui/SyncIndicator';
 import { colors, spacing, t } from '../../src/ui/theme';
 
@@ -69,6 +70,7 @@ export default function Home() {
         ) : null}
       </View>
       <ErrorText>{error ?? data.error}</ErrorText>
+      <ActiveWorkoutBanner />
 
       {d?.goal ? (
         <Card title="Калории">

@@ -44,6 +44,7 @@ export interface RequestOptions {
   query?: Record<string, string | number>;
   auth?: AuthMode;
   signal?: AbortSignal;
+  headers?: Record<string, string>;
 }
 
 export interface ApiClientOptions {
@@ -104,7 +105,7 @@ export class ApiClient {
           .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`)
           .join('&')
       : '';
-    const headers: Record<string, string> = { Accept: 'application/json' };
+    const headers: Record<string, string> = { Accept: 'application/json', ...(opts.headers ?? {}) };
     if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
     if (token) headers.Authorization = `Bearer ${token}`;
 
@@ -128,7 +129,8 @@ export class ApiClient {
   }
 
   private async parse<T>(res: Response): Promise<T> {
-    if (res.status === 204) return undefined as T;
+    // 204 — пустой ответ, 304 — данные не изменились (условный запрос с If-None-Match).
+    if (res.status === 204 || res.status === 304) return undefined as T;
     let body: unknown;
     try {
       body = await res.json();

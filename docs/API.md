@@ -31,23 +31,24 @@
 
 ## Реализовано (этап 1)
 
-| Метод и путь                        | Авторизация            | Лимит        | Описание                                                                                       |
-| ----------------------------------- | ---------------------- | ------------ | ---------------------------------------------------------------------------------------------- |
-| `GET /health`                       | —                      | —            | Проверка доступности                                                                           |
-| `POST /auth/guest`                  | —                      | 5/час/IP     | Гостевой аккаунт → токены (201)                                                                |
-| `POST /auth/google`                 | — (или гостевой токен) | 30/мин/IP    | `{ idToken, nonce?, deviceName?, platform? }`. С гостевым токеном — превращает гостя в аккаунт |
-| `POST /auth/email/register`         | — (или гостевой токен) | 5/час/IP     | `{ email, password (≥10), displayName? }`                                                      |
-| `POST /auth/email/login`            | —                      | 10/15 мин/IP | `{ email, password }`                                                                          |
-| `POST /auth/refresh`                | —                      | 30/мин/IP    | `{ refreshToken }` → новая пара, старый refresh отзывается                                     |
-| `POST /auth/logout`                 | user                   |              | Отзывает текущую сессию (204)                                                                  |
-| `GET /auth/sessions`                | user                   |              | Активные сессии (устройства)                                                                   |
-| `DELETE /auth/sessions/:id`         | user                   |              | Отзыв своей сессии                                                                             |
-| `POST /auth/sessions/revoke-others` | user                   |              | Выход на других устройствах                                                                    |
-| `GET /users/me`                     | user                   |              | Пользователь, роли, профиль, активная цель                                                     |
-| `POST /sync/push`                   | user                   | 120/мин/user | До 100 изменений из outbox                                                                     |
-| `GET /sync/pull?cursor=&limit=`     | user                   | 240/мин/user | Изменения после курсора (≤ 500)                                                                |
-| `GET /sync/status`                  | user                   |              | Последний курсор, число открытых конфликтов                                                    |
-| `POST /account/delete`              | user                   | 3/час/user   | `{ "confirm": "DELETE" }` — удаляет файлы R2 и все строки пользователя                         |
+| Метод и путь                        | Авторизация            | Лимит        | Описание                                                                                                                      |
+| ----------------------------------- | ---------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| `GET /health`                       | —                      | —            | Проверка доступности                                                                                                          |
+| `POST /auth/guest`                  | —                      | 5/час/IP     | Гостевой аккаунт → токены (201)                                                                                               |
+| `POST /auth/google`                 | — (или гостевой токен) | 30/мин/IP    | `{ idToken, nonce?, deviceName?, platform? }`. С гостевым токеном — превращает гостя в аккаунт                                |
+| `POST /auth/email/register`         | — (или гостевой токен) | 5/час/IP     | `{ email, password (≥10), displayName? }`                                                                                     |
+| `POST /auth/email/login`            | —                      | 10/15 мин/IP | `{ email, password }`                                                                                                         |
+| `POST /auth/refresh`                | —                      | 30/мин/IP    | `{ refreshToken }` → новая пара, старый refresh отзывается                                                                    |
+| `POST /auth/logout`                 | user                   |              | Отзывает текущую сессию (204)                                                                                                 |
+| `GET /auth/sessions`                | user                   |              | Активные сессии (устройства)                                                                                                  |
+| `DELETE /auth/sessions/:id`         | user                   |              | Отзыв своей сессии                                                                                                            |
+| `POST /auth/sessions/revoke-others` | user                   |              | Выход на других устройствах                                                                                                   |
+| `GET /users/me`                     | user                   |              | Пользователь, роли, профиль, активная цель                                                                                    |
+| `POST /sync/push`                   | user                   | 120/мин/user | До 100 изменений из outbox                                                                                                    |
+| `GET /sync/pull?cursor=&limit=`     | user                   | 240/мин/user | Изменения после курсора (≤ 500)                                                                                               |
+| `GET /sync/status`                  | user                   |              | Последний курсор, число открытых конфликтов                                                                                   |
+| `POST /account/delete`              | user                   | 3/час/user   | `{ "confirm": "DELETE" }` — удаляет файлы R2 и все строки пользователя                                                        |
+| `GET /catalog/training`             | user                   | 60/час/user  | Каталог упражнений (≥ 100), программы, мышцы, инвентарь. `ETag` = версия каталога, `If-None-Match` → 304, кэш KV 1 ч (этап 2) |
 
 Ответ токенов:
 

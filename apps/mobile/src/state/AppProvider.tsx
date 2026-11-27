@@ -19,6 +19,7 @@ import type { SqlDatabase } from '../core/db/types';
 import { SyncEngine, type SyncStatus } from '../core/sync/engine';
 import { LocalStore } from '../core/sync/store';
 import { apiSyncTransport } from '../core/sync/transport';
+import { refreshCatalog } from '../core/training/catalog';
 import { API_URL, deviceTimeZone } from '../platform/config';
 import { databaseNameFor, deleteExpoDatabase, openExpoDatabase } from '../platform/expo-db';
 import { secureStore } from '../platform/secure-store';
@@ -89,6 +90,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
         await acc.engine.sync();
       } catch {
         // Ошибка сохранена в sync_state и видна в индикаторе; данные остаются в outbox.
+      }
+      try {
+        // Каталог тренировок: условный запрос, при неизменной версии сервер отвечает 304.
+        if (await refreshCatalog(acc.db, api)) acc.store.bus.emit('sync');
+      } catch {
+        // Без сети работает ранее сохранённый каталог.
       } finally {
         setSyncing(false);
         await refreshStatus(acc);

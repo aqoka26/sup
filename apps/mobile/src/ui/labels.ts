@@ -85,3 +85,45 @@ export function greeting(d: Date): string {
   if (h < 18) return 'Добрый день';
   return 'Добрый вечер';
 }
+
+export const PROGRESSION_TEXT: Record<string, string> = {
+  all_sets_top_of_range_with_reserve:
+    'Все подходы на верхней границе с запасом — можно добавить вес',
+  within_range: 'В диапазоне — добавь повтор',
+  below_range: 'Ниже диапазона — оставь вес',
+  repeated_failures: 'Несколько неудачных тренировок подряд — снизь вес',
+  poor_form: 'Были проблемы с техникой — оставь вес',
+  low_recovery: 'Плохое восстановление — оставь вес',
+  too_hard: 'Было слишком тяжело — оставь вес',
+  no_data: 'Нет данных прошлой тренировки',
+};
+
+export const DIFFICULTY_LABELS = {
+  beginner: 'Новичок',
+  intermediate: 'Средний',
+  advanced: 'Опытный',
+} as const;
+
+export const MATCH_REASON_TEXT: Record<string, string> = {
+  location_match: 'подходит по месту',
+  location_mismatch: 'другое место тренировок',
+  days_match: 'столько дней, сколько ты указал',
+  days_close: 'меньше дней, чем ты указал',
+  days_too_many: 'больше дней, чем ты указал',
+  level_match: 'твой уровень',
+  level_too_hard: 'сложнее твоего уровня',
+  level_easier: 'проще твоего уровня',
+  goal_match: 'подходит под цель',
+};
+
+export function formatSetTarget(
+  tracking: 'reps' | 'time' | 'cardio',
+  repMin: number | null,
+  repMax: number | null,
+): string {
+  if (tracking === 'time')
+    return `${repMin ?? '—'}${repMax && repMax !== repMin ? `–${repMax}` : ''} сек`;
+  if (tracking === 'cardio')
+    return `${repMin ?? '—'}${repMax && repMax !== repMin ? `–${repMax}` : ''} мин`;
+  return `${repMin ?? '—'}${repMax && repMax !== repMin ? `–${repMax}` : ''} повт.`;
+}

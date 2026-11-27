@@ -15,6 +15,14 @@ import { SyncEngine } from '../src/core/sync/engine';
 import { LocalStore } from '../src/core/sync/store';
 import { apiSyncTransport } from '../src/core/sync/transport';
 import { openNodeDatabase } from './node-db';
+import { getExercisesByIds, getProgram, refreshCatalog } from '../src/core/training/catalog';
+import {
+  completeSet,
+  finishWorkout,
+  getWorkout,
+  plannedFromProgramDay,
+  startWorkout,
+} from '../src/core/training/workout';
 
 const API_URL = process.env.VOLT_E2E_API_URL;
 
@@ -127,6 +135,54 @@ describe.skipIf(!API_URL)('live API', () => {
       expect(await getProfile(a.db)).toMatchObject({ displayName: 'Phone B' });
     } finally {
       await b.api.post('/account/delete', { confirm: 'DELETE' });
+    }
+  }, 60_000);
+
+  it('downloads the training catalog, runs a program workout offline-first and syncs it', async () => {
+    const a = await device();
+    await a.session.signInGuest();
+    try {
+      await a.engine.sync();
+      expect(await refreshCatalog(a.db, a.api)).toBe(true);
+      // Повторный запрос с той же версией — 304, данные не перекачиваются.
+      expect(await refreshCatalog(a.db, a.api)).toBe(false);
+      const program = (await getProgram(a.db, 'prog_full_body_beginner'))!;
+      const day = program.days[0]!;
+      const exercises = await getExercisesByIds(
+        a.db,
+        day.exercises.map((e) => e.exerciseId),
+      );
+      expect(exercises.size).toBe(day.exercises.length);
+      const id = await startWorkout(a.actions, {
+        name: day.name,
+        programDayId: day.id,
+        planned: plannedFromProgramDay(day, exercises),
+        bodyweightKg: 70,
+      });
+      const w = (await getWorkout(a.db, id))!;
+      const first = w.exercises[0]!.sets[0]!;
+      await completeSet(a.actions, id, first.id, { weightKg: 16, reps: 10, durationSec: null }, 90);
+      await finishWorkout(a.actions, id, { perceivedDifficulty: 6, notes: null });
+      await a.engine.sync();
+      expect(await a.engine.status()).toMatchObject({ pending: 0, failed: 0, conflicts: 0 });
+
+      const email = `e2e-${randomUUID()}@example.com`;
+      const password = `pw-${randomUUID()}`;
+      await a.session.registerWithEmail({ email, password });
+      const b = await device();
+      await b.session.loginWithEmail({ email, password });
+      await b.engine.sync();
+      const synced = await getWorkout(b.db, id);
+      expect(synced).toMatchObject({
+        status: 'completed',
+        programDayId: day.id,
+        perceivedDifficulty: 6,
+      });
+      expect(synced!.exercises[0]!.sets).toEqual([
+        expect.objectContaining({ weightKg: 16, reps: 10, completed: true }),
+      ]);
+    } finally {
+      await a.api.post('/account/delete', { confirm: 'DELETE' }).catch(() => undefined);
     }
   }, 60_000);
 });

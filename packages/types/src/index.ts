@@ -228,3 +228,99 @@ export interface ApiErrorBody {
     retryable: boolean;
   };
 }
+
+// ───────────────────────── Каталог тренировок ─────────────────────────
+
+export const EXERCISE_TYPES = [
+  'strength',
+  'cardio',
+  'mobility',
+  'stretching',
+  'plyometric',
+  'functional',
+] as const;
+export type ExerciseType = (typeof EXERCISE_TYPES)[number];
+
+/** Как фиксируется выполнение: повторы с весом, время удержания или кардио (минуты). */
+export type ExerciseTracking = 'reps' | 'time' | 'cardio';
+
+export interface CatalogExercise {
+  id: string;
+  nameRu: string;
+  nameEn: string;
+  descriptionRu: string | null;
+  primaryMuscleId: string;
+  secondaryMuscleIds: string[];
+  exerciseType: ExerciseType;
+  loadType: LoadType;
+  bodyweightFactor: number | null;
+  difficulty: ExperienceLevel;
+  movementPattern: string | null;
+  bodyPosition: string | null;
+  unilateral: boolean;
+  locations: TrainingLocation[];
+  equipmentIds: string[];
+  steps: string[];
+  tracking: ExerciseTracking;
+  breathingRu: string | null;
+  commonMistakes: string[];
+  precautions: string[];
+  alternativeIds: string[];
+  updatedAt: IsoTimestamp;
+}
+
+export interface MuscleGroupRef {
+  id: string;
+  parentId: string | null;
+  nameRu: string;
+  nameEn: string;
+  bodyView: 'front' | 'back' | 'both';
+}
+
+export interface EquipmentRef {
+  id: string;
+  nameRu: string;
+  nameEn: string;
+  category: string;
+}
+
+export interface ProgramExercise {
+  id: string;
+  exerciseId: string;
+  sortOrder: number;
+  workingSets: number;
+  repMin: number;
+  repMax: number;
+  restSec: number | null;
+  targetRpe: number | null;
+  notes: string | null;
+}
+
+export interface ProgramDay {
+  id: string;
+  dayIndex: number;
+  name: string;
+  exercises: ProgramExercise[];
+}
+
+export interface CatalogProgram {
+  id: string;
+  name: string;
+  description: string | null;
+  splitType: string;
+  goalType: GoalType | null;
+  durationWeeks: number | null;
+  level: ExperienceLevel | null;
+  locations: TrainingLocation[];
+  daysPerWeek: number;
+  days: ProgramDay[];
+}
+
+export interface TrainingCatalog {
+  /** Метка версии каталога: меняется при любом изменении упражнений или программ. */
+  version: string;
+  muscleGroups: MuscleGroupRef[];
+  equipment: EquipmentRef[];
+  exercises: CatalogExercise[];
+  programs: CatalogProgram[];
+}

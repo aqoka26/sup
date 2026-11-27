@@ -19,15 +19,11 @@
     {
       "binding": "DB",
       "database_name": "volt-fit-db",
-      // Replace with the id printed by `wrangler d1 create volt-fit-db`.
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "9bfd4587-9a8c-490e-8a7e-a5e07eee2ef9",
       "migrations_dir": "../../migrations/d1",
     },
   ],
-  "kv_namespaces": [
-    // Replace with the id printed by `wrangler kv namespace create CACHE`.
-    { "binding": "CACHE", "id": "00000000000000000000000000000000" },
-  ],
+  "kv_namespaces": [{ "binding": "CACHE", "id": "26998f69429a42e98bb874f829ed300b" }],
   "r2_buckets": [
     { "binding": "MEDIA_PRIVATE", "bucket_name": "volt-fit-media-private" },
     { "binding": "MEDIA_PUBLIC", "bucket_name": "volt-fit-media-public" },

@@ -1,0 +1,56 @@
+# Развёртывание
+
+> Ничего из этого ещё не выполнялось на реальном аккаунте Cloudflare. Команды проверены по документации Wrangler 4.
+
+## 1. Ресурсы Cloudflare (один раз на окружение)
+
+```bash
+cd workers/api
+pnpm exec wrangler login
+
+# D1
+pnpm exec wrangler d1 create volt-fit-db                 # development
+pnpm exec wrangler d1 create volt-fit-db-staging
+pnpm exec wrangler d1 create volt-fit-db-production
+# → впиши database_id в wrangler.jsonc (корень, env.staging, env.production)
+
+# KV (кэш)
+pnpm exec wrangler kv namespace create CACHE
+pnpm exec wrangler kv namespace create CACHE --env staging
+pnpm exec wrangler kv namespace create CACHE --env production
+# → впиши id в wrangler.jsonc
+
+# R2
+pnpm exec wrangler r2 bucket create volt-fit-media-private
+pnpm exec wrangler r2 bucket create volt-fit-media-public
+# (и *-staging, *-production)
+```
+
+## 2. Секреты и переменные
+
+```bash
+openssl rand -base64 48 | pnpm exec wrangler secret put AUTH_SECRET --env staging
+```
+
+В `wrangler.jsonc → env.<name>.vars`: `GOOGLE_CLIENT_IDS` (client ID Android/iOS/Web из Google Cloud Console), `CORS_ORIGINS`.
+
+## 3. Миграции и деплой
+
+```bash
+pnpm exec wrangler d1 migrations apply volt-fit-db-staging --remote --env staging
+pnpm exec wrangler deploy --env staging
+curl https://volt-fit-api-staging.<subdomain>.workers.dev/api/v1/health
+```
+
+Перед миграцией production — резервная копия: `wrangler d1 export volt-fit-db-production --remote --output backup.sql`.
+Откат D1 — Time Travel: `wrangler d1 time-travel restore volt-fit-db-production --timestamp <ISO>`.
+
+## 4. CI
+
+- `.github/workflows/ci.yml` — lint, формат, типы, миграции, тесты, `pnpm audit` на каждый PR.
+- `.github/workflows/deploy-staging.yml` — только вручную; нужны секреты репозитория `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`.
+- Production-деплой автоматически не выполняется.
+
+## 5. Android (EAS)
+
+Появится вместе с `apps/mobile` (этап 1, следующая часть): профили `development` (dev client), `preview` (APK), `production` (AAB).

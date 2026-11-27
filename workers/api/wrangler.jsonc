@@ -1,0 +1,83 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "volt-fit-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "observability": { "enabled": true },
+  // Daily cleanup of expired sessions, rate-limit windows and idempotency keys (UTC).
+  "triggers": { "crons": ["17 3 * * *"] },
+  "vars": {
+    "APP_ENV": "development",
+    // Comma-separated OAuth client IDs (Android, iOS, Web) accepted as `aud` of Google ID tokens.
+    "GOOGLE_CLIENT_IDS": "",
+    // Comma-separated web origins allowed by CORS (admin panel, website). Mobile apps do not need CORS.
+    "CORS_ORIGINS": "http://localhost:5173",
+    "ACCESS_TOKEN_TTL_SEC": "900",
+    "REFRESH_TOKEN_TTL_DAYS": "60",
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "volt-fit-db",
+      // Replace with the id printed by `wrangler d1 create volt-fit-db`.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "../../migrations/d1",
+    },
+  ],
+  "kv_namespaces": [
+    // Replace with the id printed by `wrangler kv namespace create CACHE`.
+    { "binding": "CACHE", "id": "00000000000000000000000000000000" },
+  ],
+  "r2_buckets": [
+    { "binding": "MEDIA_PRIVATE", "bucket_name": "volt-fit-media-private" },
+    { "binding": "MEDIA_PUBLIC", "bucket_name": "volt-fit-media-public" },
+  ],
+  "env": {
+    "staging": {
+      "name": "volt-fit-api-staging",
+      "vars": {
+        "APP_ENV": "staging",
+        "GOOGLE_CLIENT_IDS": "",
+        "CORS_ORIGINS": "",
+        "ACCESS_TOKEN_TTL_SEC": "900",
+        "REFRESH_TOKEN_TTL_DAYS": "60",
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "volt-fit-db-staging",
+          "database_id": "00000000-0000-0000-0000-000000000000",
+          "migrations_dir": "../../migrations/d1",
+        },
+      ],
+      "kv_namespaces": [{ "binding": "CACHE", "id": "00000000000000000000000000000000" }],
+      "r2_buckets": [
+        { "binding": "MEDIA_PRIVATE", "bucket_name": "volt-fit-media-private-staging" },
+        { "binding": "MEDIA_PUBLIC", "bucket_name": "volt-fit-media-public-staging" },
+      ],
+    },
+    "production": {
+      "name": "volt-fit-api-production",
+      "vars": {
+        "APP_ENV": "production",
+        "GOOGLE_CLIENT_IDS": "",
+        "CORS_ORIGINS": "",
+        "ACCESS_TOKEN_TTL_SEC": "900",
+        "REFRESH_TOKEN_TTL_DAYS": "60",
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "volt-fit-db-production",
+          "database_id": "00000000-0000-0000-0000-000000000000",
+          "migrations_dir": "../../migrations/d1",
+        },
+      ],
+      "kv_namespaces": [{ "binding": "CACHE", "id": "00000000000000000000000000000000" }],
+      "r2_buckets": [
+        { "binding": "MEDIA_PRIVATE", "bucket_name": "volt-fit-media-private-production" },
+        { "binding": "MEDIA_PUBLIC", "bucket_name": "volt-fit-media-public-production" },
+      ],
+    },
+  },
+}

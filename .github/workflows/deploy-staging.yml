@@ -1,0 +1,35 @@
+name: Deploy API (staging)
+
+# Запускается только вручную. Требует секреты репозитория CLOUDFLARE_API_TOKEN и
+# CLOUDFLARE_ACCOUNT_ID и заполненные database_id/KV id в workers/api/wrangler.jsonc (env.staging).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - name: Apply D1 migrations (staging)
+        working-directory: workers/api
+        run: pnpm exec wrangler d1 migrations apply volt-fit-db-staging --remote --env staging
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Deploy Worker (staging)
+        working-directory: workers/api
+        run: pnpm exec wrangler deploy --env staging
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

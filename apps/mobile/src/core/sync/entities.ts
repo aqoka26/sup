@@ -1,0 +1,223 @@
+import type { SyncEntity } from '@volt/types';
+import type { SqlValue } from '../db/types';
+
+/**
+ * Соответствие полей API (camelCase, как в @volt/validation) колонкам локальной SQLite.
+ * Набор полей совпадает с серверным ENTITY_DEFS (workers/api), отличаются только имена таблиц
+ * и хранение значений замеров (values_json локально, отдельная таблица на сервере).
+ */
+export type ColumnKind = 'text' | 'num' | 'bool' | 'json';
+
+export interface LocalColumn {
+  field: string;
+  column: string;
+  kind: ColumnKind;
+}
+
+export interface LocalEntityDef {
+  table: string;
+  columns: readonly LocalColumn[];
+}
+
+const c = (field: string, column: string, kind: ColumnKind = 'text'): LocalColumn => ({
+  field,
+  column,
+  kind,
+});
+
+export const LOCAL_ENTITIES: Record<SyncEntity, LocalEntityDef> = {
+  profiles: {
+    table: 'profile',
+    columns: [
+      c('displayName', 'display_name'),
+      c('birthDate', 'birth_date'),
+      c('bmrSex', 'bmr_sex'),
+      c('heightCm', 'height_cm', 'num'),
+      c('currentWeightKg', 'current_weight_kg', 'num'),
+      c('targetWeightKg', 'target_weight_kg', 'num'),
+      c('activityLevel', 'activity_level'),
+      c('experienceLevel', 'experience_level'),
+      c('trainingLocation', 'training_location'),
+      c('trainingDaysPerWeek', 'training_days_per_week', 'num'),
+      c('sessionDurationMin', 'session_duration_min', 'num'),
+      c('equipment', 'equipment_json', 'json'),
+      c('foodPreferences', 'food_preferences_json', 'json'),
+      c('allergies', 'allergies_json', 'json'),
+      c('dietaryRestrictions', 'dietary_restrictions_json', 'json'),
+      c('injuries', 'injuries_json', 'json'),
+      c('sleepTargetHours', 'sleep_target_hours', 'num'),
+      c('unitSystem', 'unit_system'),
+      c('locale', 'locale'),
+      c('timezone', 'timezone'),
+      c('onboardingCompletedAt', 'onboarding_completed_at'),
+    ],
+  },
+  user_goals: {
+    table: 'user_goals',
+    columns: [
+      c('goalType', 'goal_type'),
+      c('calories', 'calories', 'num'),
+      c('proteinG', 'protein_g', 'num'),
+      c('fatG', 'fat_g', 'num'),
+      c('carbsG', 'carbs_g', 'num'),
+      c('waterMl', 'water_ml', 'num'),
+      c('manualCalories', 'manual_calories', 'bool'),
+      c('isActive', 'is_active', 'bool'),
+      c('startedAt', 'started_at'),
+    ],
+  },
+  water_entries: {
+    table: 'water_entries',
+    columns: [
+      c('localDate', 'local_date'),
+      c('amountMl', 'amount_ml', 'num'),
+      c('consumedAt', 'consumed_at'),
+    ],
+  },
+  body_measurements: {
+    table: 'body_measurements',
+    columns: [
+      c('localDate', 'local_date'),
+      c('measuredAt', 'measured_at'),
+      c('note', 'note'),
+      c('source', 'source'),
+      c('values', 'values_json', 'json'),
+    ],
+  },
+  food_entries: {
+    table: 'food_entries',
+    columns: [
+      c('localDate', 'local_date'),
+      c('mealTypeId', 'meal_type_id'),
+      c('productId', 'product_id'),
+      c('userProductId', 'user_product_id'),
+      c('recipeId', 'recipe_id'),
+      c('name', 'name'),
+      c('amount', 'amount', 'num'),
+      c('unit', 'unit'),
+      c('calories', 'calories', 'num'),
+      c('proteinG', 'protein_g', 'num'),
+      c('fatG', 'fat_g', 'num'),
+      c('carbsG', 'carbs_g', 'num'),
+      c('fiberG', 'fiber_g', 'num'),
+      c('sugarG', 'sugar_g', 'num'),
+      c('saltG', 'salt_g', 'num'),
+      c('saturatedFatG', 'saturated_fat_g', 'num'),
+      c('source', 'source'),
+      c('isEstimate', 'is_estimate', 'bool'),
+      c('eatenAt', 'eaten_at'),
+    ],
+  },
+  workout_sessions: {
+    table: 'workout_sessions',
+    columns: [
+      c('programDayId', 'program_day_id'),
+      c('name', 'name'),
+      c('status', 'status'),
+      c('localDate', 'local_date'),
+      c('startedAt', 'started_at'),
+      c('finishedAt', 'finished_at'),
+      c('pausedTotalMs', 'paused_total_ms', 'num'),
+      c('perceivedDifficulty', 'perceived_difficulty', 'num'),
+      c('bodyweightKg', 'bodyweight_kg', 'num'),
+      c('notes', 'notes'),
+    ],
+  },
+  workout_session_exercises: {
+    table: 'workout_session_exercises',
+    columns: [
+      c('sessionId', 'session_id'),
+      c('exerciseId', 'exercise_id'),
+      c('userExerciseId', 'user_exercise_id'),
+      c('sortOrder', 'sort_order', 'num'),
+      c('supersetGroup', 'superset_group', 'num'),
+      c('repMin', 'rep_min', 'num'),
+      c('repMax', 'rep_max', 'num'),
+      c('restSec', 'rest_sec', 'num'),
+      c('notes', 'notes'),
+    ],
+  },
+  workout_sets: {
+    table: 'workout_sets',
+    columns: [
+      c('sessionExerciseId', 'session_exercise_id'),
+      c('setIndex', 'set_index', 'num'),
+      c('setType', 'set_type'),
+      c('loadType', 'load_type'),
+      c('weightKg', 'weight_kg', 'num'),
+      c('reps', 'reps', 'num'),
+      c('durationSec', 'duration_sec', 'num'),
+      c('distanceM', 'distance_m', 'num'),
+      c('rpe', 'rpe', 'num'),
+      c('rir', 'rir', 'num'),
+      c('unilateral', 'unilateral', 'bool'),
+      c('completed', 'completed', 'bool'),
+      c('completedAt', 'completed_at'),
+    ],
+  },
+  recovery_entries: {
+    table: 'recovery_entries',
+    columns: [
+      c('localDate', 'local_date'),
+      c('sleepQuality', 'sleep_quality', 'num'),
+      c('fatigue', 'fatigue', 'num'),
+      c('stress', 'stress', 'num'),
+      c('soreness', 'soreness', 'num'),
+      c('readiness', 'readiness', 'num'),
+      c('notes', 'notes'),
+    ],
+  },
+};
+
+export function toColumnValue(kind: ColumnKind, value: unknown): SqlValue {
+  if (value === null || value === undefined) return kind === 'json' ? '[]' : null;
+  switch (kind) {
+    case 'bool':
+      return value ? 1 : 0;
+    case 'num':
+      return typeof value === 'number' && Number.isFinite(value) ? value : null;
+    case 'json':
+      return JSON.stringify(value);
+    case 'text':
+      return typeof value === 'string' ? value : String(value);
+  }
+}
+
+export function fromColumnValue(kind: ColumnKind, value: unknown): unknown {
+  if (value === null || value === undefined) return kind === 'json' ? [] : null;
+  switch (kind) {
+    case 'bool':
+      return value === 1 || value === true;
+    case 'num':
+      return typeof value === 'number' ? value : Number(value);
+    case 'json':
+      try {
+        return JSON.parse(String(value)) as unknown;
+      } catch {
+        return [];
+      }
+    case 'text':
+      return String(value);
+  }
+}
+
+/** Строка локальной таблицы → `data` изменения в формате API. */
+export function rowToData(
+  entity: SyncEntity,
+  row: Record<string, unknown>,
+): Record<string, unknown> {
+  const data: Record<string, unknown> = {};
+  for (const col of LOCAL_ENTITIES[entity].columns)
+    data[col.field] = fromColumnValue(col.kind, row[col.column]);
+  return data;
+}
+
+/** `data` в формате API → значения колонок. Отсутствующие поля не перечисляются. */
+export function dataToColumns(
+  entity: SyncEntity,
+  data: Record<string, unknown>,
+): { column: string; value: SqlValue }[] {
+  return LOCAL_ENTITIES[entity].columns
+    .filter((col) => Object.prototype.hasOwnProperty.call(data, col.field))
+    .map((col) => ({ column: col.column, value: toColumnValue(col.kind, data[col.field]) }));
+}

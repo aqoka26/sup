@@ -3,3 +3,5 @@ node_modules
 dist
 coverage
 .wrangler
+apps/mobile/src/core/db/migrations.generated.ts
+apps/mobile/.expo

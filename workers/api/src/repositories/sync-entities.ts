@@ -247,6 +247,22 @@ export const ENTITY_DEFS: Record<SyncEntity, EntityDef> = {
       c('soreness', 'soreness', 'num'),
       c('readiness', 'readiness', 'num'),
       c('notes', 'notes'),
+      c('sleepMinutes', 'sleep_minutes', 'num'),
+      c('steps', 'steps', 'num'),
+      c('restingHeartRate', 'resting_heart_rate', 'num'),
+      c('dataSources', 'data_sources_json', 'json'),
+    ],
+  },
+  supplement_entries: {
+    table: 'supplement_entries',
+    deletable: true,
+    creatable: true,
+    refs: [],
+    columns: [
+      c('name', 'name'),
+      c('dosage', 'dosage'),
+      c('takenAt', 'taken_at'),
+      c('localDate', 'local_date'),
     ],
   },
 };

@@ -94,6 +94,22 @@
 `water_entries`, `body_measurements`, `user_products`, `food_entries`, `workout_sessions`, `workout_session_exercises`,
 `workout_sets`, `recovery_entries`.
 
+## Фото прогресса (этап 5)
+
+Облачная копия фото — только после явного включения пользователем в приложении. Файлы приватные (только владелец),
+хранятся в R2 или KV (`media_files`, purpose `body_photo`) и удаляются вместе с аккаунтом.
+
+| Метод    | Путь                          | Описание                                                                                                                           |
+| -------- | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`    | `/media/body-photos`          | Список облачных фото: `{ photos: [{ id, pose, localDate, takenAt, weightKg, sizeBytes, updatedAt }] }`                             |
+| `PUT`    | `/media/body-photos/:id`      | Загрузка JPEG (`Content-Type: image/jpeg`, ≤ 6 МБ, проверка сигнатуры); query: `pose`, `localDate`, `takenAt`, `weightKg?`. 60/час |
+| `GET`    | `/media/body-photos/:id/file` | Файл фото (`Cache-Control: private, no-store`)                                                                                     |
+| `DELETE` | `/media/body-photos/:id`      | Удалить фото из облака (204)                                                                                                       |
+| `DELETE` | `/media/body-photos`          | Удалить все облачные фото: `{ deleted }`                                                                                           |
+
+Синхронизируемые сущности этапа 5: `recovery_entries` дополнена полями `sleepMinutes`, `steps`, `restingHeartRate`,
+`dataSources` (null — неизвестно); новая сущность `supplement_entries` (`name`, `dosage`, `takenAt`, `localDate`).
+
 ## Запланировано
 
 Маршруты из спецификации (`/exercises`, `/workout-programs`, `/products/*`, `/nutrition/*`, `/recipes`,

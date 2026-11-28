@@ -55,6 +55,14 @@ function Navigator() {
       <Stack.Screen name="food/my-products" options={{ title: 'Мои продукты' }} />
       <Stack.Screen name="recipes/index" options={{ title: 'Рецепты' }} />
       <Stack.Screen name="recipes/[id]" options={{ title: 'Рецепт' }} />
+      <Stack.Screen name="progress/measure" options={{ title: 'Новый замер' }} />
+      <Stack.Screen name="progress/measurements" options={{ title: 'История замеров' }} />
+      <Stack.Screen name="progress/charts" options={{ title: 'Графики' }} />
+      <Stack.Screen name="progress/strength" options={{ title: 'Силовые рекорды' }} />
+      <Stack.Screen name="progress/photos" options={{ title: 'Фото прогресса' }} />
+      <Stack.Screen name="progress/health" options={{ title: 'Health Connect' }} />
+      <Stack.Screen name="progress/data" options={{ title: 'Экспорт и импорт' }} />
+      <Stack.Screen name="recovery" options={{ title: 'Восстановление' }} />
     </Stack>
   );
 }

@@ -24,6 +24,7 @@ export const CONFLICT_POLICIES: Record<SyncEntity, ConflictPolicy> = {
   water_entries: 'last_writer_wins',
   body_measurements: 'field_merge',
   recovery_entries: 'last_writer_wins',
+  supplement_entries: 'last_writer_wins',
 };
 
 export type ConflictResolution =

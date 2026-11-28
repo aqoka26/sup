@@ -20,6 +20,8 @@ import { SyncEngine, type SyncStatus } from '../core/sync/engine';
 import { LocalStore } from '../core/sync/store';
 import { apiSyncTransport } from '../core/sync/transport';
 import { refreshNutritionCatalog } from '../core/nutrition/catalog';
+import { expoPhotoFiles } from '../core/progress/photo-files';
+import { syncPhotos } from '../core/progress/photos';
 import { refreshCatalog } from '../core/training/catalog';
 import { API_URL, deviceTimeZone } from '../platform/config';
 import { databaseNameFor, deleteExpoDatabase, openExpoDatabase } from '../platform/expo-db';
@@ -103,6 +105,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (training || nutrition) acc.store.bus.emit('sync');
       } catch {
         // Без сети работает ранее сохранённый каталог.
+      }
+      try {
+        // Фото прогресса — только если пользователь включил облачную копию (иначе запросов нет).
+        const photos = await syncPhotos(acc.db, expoPhotoFiles, api);
+        if (photos.discovered || photos.uploaded) acc.store.bus.emit('sync');
+      } catch {
+        // Фото останутся в очереди и загрузятся при следующей синхронизации.
       } finally {
         setSyncing(false);
         await refreshStatus(acc);

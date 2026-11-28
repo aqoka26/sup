@@ -212,3 +212,71 @@ export const SOURCE_LABELS = {
 /** Атрибуция, которую требует лицензия ODbL для данных Open Food Facts. */
 export const OFF_ATTRIBUTION =
   'Данные о товаре: Open Food Facts (openfoodfacts.org), лицензия ODbL. Значения могут быть неполными — проверь по упаковке.';
+
+// ───────────────────────── Прогресс ─────────────────────────
+
+export const MEASUREMENT_LABELS = {
+  weight: 'Вес',
+  body_fat_percent: 'Процент жира',
+  chest: 'Грудь',
+  waist: 'Талия',
+  hips: 'Бёдра',
+  neck: 'Шея',
+  shoulders: 'Плечи',
+  biceps: 'Бицепс',
+  forearm: 'Предплечье',
+  quadriceps: 'Квадрицепс',
+  calf: 'Икры',
+} as const;
+
+export const SIDE_LABELS = { none: '', left: 'слева', right: 'справа' } as const;
+
+export const BODY_FAT_METHOD_LABELS = {
+  bia_scale: 'Умные весы (биоимпеданс)',
+  calipers: 'Калипер',
+  dexa: 'DEXA',
+  navy_formula: 'Формула ВМС США',
+  visual_estimate: 'Визуальная оценка',
+  other: 'Другое',
+} as const;
+
+export const POSE_LABELS = { front: 'Спереди', side: 'Сбоку', back: 'Сзади' } as const;
+
+export const PERIOD_LABELS = {
+  week: 'Неделя',
+  month: 'Месяц',
+  '3m': '3 мес.',
+  '6m': 'Полгода',
+  year: 'Год',
+  all: 'Всё время',
+} as const;
+
+export const DAILY_METRIC_LABELS = {
+  calories: { label: 'Калории', unit: 'ккал', digits: 0 },
+  protein: { label: 'Белок', unit: 'г', digits: 0 },
+  water: { label: 'Вода', unit: 'мл', digits: 0 },
+  tonnage: { label: 'Тоннаж', unit: 'кг', digits: 0 },
+  sets: { label: 'Рабочие подходы', unit: '', digits: 0 },
+  workout_minutes: { label: 'Активность (тренировки)', unit: 'мин', digits: 0 },
+  steps: { label: 'Шаги', unit: '', digits: 0 },
+  sleep_hours: { label: 'Сон', unit: 'ч', digits: 1 },
+} as const;
+
+export const HEALTH_TYPE_LABELS = {
+  steps: 'Шаги',
+  sleep: 'Сон',
+  resting_heart_rate: 'Пульс в покое',
+  weight: 'Вес',
+} as const;
+
+export const RECOVERY_SCORE_LABELS = {
+  sleepQuality: { label: 'Качество сна', low: 'плохо', high: 'отлично' },
+  fatigue: { label: 'Усталость', low: 'нет', high: 'сильная' },
+  stress: { label: 'Стресс', low: 'нет', high: 'сильный' },
+  soreness: { label: 'Болезненность мышц', low: 'нет', high: 'сильная' },
+  readiness: { label: 'Готовность к тренировке', low: 'низкая', high: 'высокая' },
+} as const;
+
+export function measurementUnit(metric: keyof typeof MEASUREMENT_LABELS): string {
+  return metric === 'weight' ? 'кг' : metric === 'body_fat_percent' ? '%' : 'см';
+}

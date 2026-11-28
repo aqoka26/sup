@@ -322,8 +322,23 @@ export const recoveryEntryDataSchema = z.object({
   soreness: score,
   readiness: score,
   notes: shortText(1000).nullable(),
+  /** Длительность сна, мин; null — неизвестно (не ноль). */
+  sleepMinutes: z.number().int().min(0).max(1440).nullable().default(null),
+  steps: z.number().int().min(0).max(200_000).nullable().default(null),
+  restingHeartRate: z.number().int().min(25).max(220).nullable().default(null),
+  /** Откуда пришли сон/шаги/пульс: ручной ввод или Health Connect (с пакетом источника). */
+  dataSources: z.array(shortText(120).min(1)).max(10).default([]),
 });
 export type RecoveryEntryData = z.infer<typeof recoveryEntryDataSchema>;
+
+/** Журнал спортивных добавок (добровольный). Дозировку задаёт пользователь. */
+export const supplementEntryDataSchema = z.object({
+  name: shortText(120).min(1),
+  dosage: shortText(60).nullable(),
+  takenAt: isoTimestamp,
+  localDate,
+});
+export type SupplementEntryData = z.infer<typeof supplementEntryDataSchema>;
 
 /** Схема данных для каждой синхронизируемой сущности. */
 export const syncEntityDataSchemas = {
@@ -337,6 +352,7 @@ export const syncEntityDataSchemas = {
   workout_session_exercises: workoutSessionExerciseDataSchema,
   workout_sets: workoutSetDataSchema,
   recovery_entries: recoveryEntryDataSchema,
+  supplement_entries: supplementEntryDataSchema,
 } as const satisfies Record<(typeof SYNC_ENTITIES)[number], z.ZodType>;
 
 // ───────────────────────── Sync ─────────────────────────

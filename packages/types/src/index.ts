@@ -116,6 +116,7 @@ export const SYNC_ENTITIES = [
   'user_goals',
   'water_entries',
   'body_measurements',
+  'user_products',
   'food_entries',
   'workout_sessions',
   'workout_session_exercises',
@@ -323,4 +324,141 @@ export interface TrainingCatalog {
   equipment: EquipmentRef[];
   exercises: CatalogExercise[];
   programs: CatalogProgram[];
+}
+
+// ───────────────────────── Каталог питания ─────────────────────────
+
+export const ALLERGEN_CODES = [
+  'gluten',
+  'milk',
+  'eggs',
+  'fish',
+  'crustaceans',
+  'molluscs',
+  'nuts',
+  'peanuts',
+  'soy',
+  'sesame',
+  'celery',
+  'mustard',
+] as const;
+export type AllergenCode = (typeof ALLERGEN_CODES)[number];
+
+export const PRODUCT_CATEGORIES = [
+  'grains',
+  'legumes',
+  'dairy',
+  'eggs',
+  'meat',
+  'fish',
+  'vegetables',
+  'fruits',
+  'nuts',
+  'fats',
+  'condiments',
+  'sweets',
+  'drinks',
+] as const;
+export type ProductCategory = (typeof PRODUCT_CATEGORIES)[number];
+
+/** Пищевая ценность на 100 г (или 100 мл для base_unit = 'ml'). null — неизвестно. */
+export interface NutrientsFull {
+  calories: number | null;
+  proteinG: number | null;
+  fatG: number | null;
+  carbsG: number | null;
+  fiberG: number | null;
+  sugarG: number | null;
+  saltG: number | null;
+  saturatedFatG: number | null;
+}
+
+export type ProductSource = 'catalog' | 'open_food_facts';
+
+/** Продукт облачного каталога (встроенный или полученный из Open Food Facts). */
+export interface FoodProduct {
+  id: string;
+  name: string;
+  nameEn: string | null;
+  brand: string | null;
+  category: ProductCategory | null;
+  source: ProductSource;
+  /** Для Open Food Facts — код товара. */
+  sourceRef: string | null;
+  /** Лицензия данных (для Open Food Facts — ODbL-1.0, нужна атрибуция). */
+  sourceLicense: string | null;
+  baseUnit: 'g' | 'ml';
+  servingSize: number | null;
+  servingLabel: string | null;
+  packageSize: number | null;
+  densityGPerMl: number | null;
+  per100: NutrientsFull;
+  allergens: AllergenCode[];
+  ingredientsText: string | null;
+  imageUrl: string | null;
+  /** GTIN-14 штрихкодов товара. */
+  barcodes: string[];
+  /** Когда данные получены из внешнего источника. */
+  fetchedAt: string | null;
+  updatedAt: string;
+}
+
+export const RECIPE_TAGS = [
+  'breakfast',
+  'lunch',
+  'dinner',
+  'snack',
+  'dessert',
+  'budget',
+  'high_protein',
+  'quick',
+  'vegetarian',
+  'fat_loss',
+  'mass_gain',
+] as const;
+export type RecipeTag = (typeof RECIPE_TAGS)[number];
+
+export interface RecipeIngredient {
+  productId: string | null;
+  name: string;
+  grams: number;
+  optional: boolean;
+}
+
+export interface CatalogRecipe {
+  id: string;
+  title: string;
+  description: string | null;
+  prepTimeMin: number | null;
+  difficulty: 'easy' | 'medium' | 'hard' | null;
+  servings: number;
+  /** Масса готового блюда, г; null — сумма масс ингредиентов. */
+  cookedYieldG: number | null;
+  steps: string[];
+  substitutions: string[];
+  tags: RecipeTag[];
+  allergens: AllergenCode[];
+  ingredients: RecipeIngredient[];
+  updatedAt: string;
+}
+
+export interface MealTypeRef {
+  id: string;
+  code: 'breakfast' | 'lunch' | 'dinner' | 'snack' | 'custom';
+  name: string;
+  sortOrder: number;
+}
+
+export interface NutritionCatalog {
+  version: string;
+  mealTypes: MealTypeRef[];
+  products: FoodProduct[];
+  recipes: CatalogRecipe[];
+}
+
+/** Ответ поиска продукта по штрихкоду. */
+export interface BarcodeLookupResult {
+  product: FoodProduct;
+  /** true — внешний источник недоступен, отдана сохранённая ранее копия. */
+  stale: boolean;
 }

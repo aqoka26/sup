@@ -84,6 +84,20 @@ export const LOCAL_ENTITIES: Record<SyncEntity, LocalEntityDef> = {
       c('values', 'values_json', 'json'),
     ],
   },
+  user_products: {
+    table: 'user_products',
+    columns: [
+      c('name', 'name'),
+      c('brand', 'brand'),
+      c('gtin14', 'gtin14'),
+      c('baseUnit', 'base_unit'),
+      c('servingSize', 'serving_size', 'num'),
+      c('densityGPerMl', 'density_g_per_ml', 'num'),
+      c('nutrition', 'nutrition_json', 'json'),
+      c('allergens', 'allergens_json', 'json'),
+      c('source', 'source'),
+    ],
+  },
   food_entries: {
     table: 'food_entries',
     columns: [

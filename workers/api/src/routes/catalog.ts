@@ -4,12 +4,14 @@ import type {
   CatalogProgram,
   EquipmentRef,
   MuscleGroupRef,
+  NutritionCatalog,
   ProgramDay,
   TrainingCatalog,
 } from '@volt/types';
 import type { AppEnv } from '../env';
 import { requireAuth } from '../middleware/auth';
 import { byUser, rateLimit } from '../middleware/rate-limit';
+import { loadNutritionCatalog, nutritionCatalogVersion } from '../repositories/products';
 
 interface ExerciseRow {
   id: string;
@@ -233,6 +235,7 @@ export async function loadCatalog(db: D1Database): Promise<TrainingCatalog> {
 }
 
 const CACHE_KEY = 'catalog:training:v1';
+const NUTRITION_CACHE_KEY = 'catalog:nutrition:v1';
 const CACHE_TTL_SEC = 3600;
 
 export const catalogRoutes = new Hono<AppEnv>()
@@ -251,5 +254,20 @@ export const catalogRoutes = new Hono<AppEnv>()
     if (cached && cached.version === version) return c.json(cached);
     const catalog = await loadCatalog(c.env.DB);
     await c.env.CACHE.put(CACHE_KEY, JSON.stringify(catalog), { expirationTtl: CACHE_TTL_SEC });
+    return c.json(catalog);
+  })
+  /** Базовые продукты, рецепты и приёмы пищи одним ответом; If-None-Match → 304. */
+  .get('/nutrition', rateLimit('catalog-nutrition', 60, 3600, byUser), async (c) => {
+    const version = await nutritionCatalogVersion(c.env.DB);
+    const etag = `"${version}"`;
+    c.header('ETag', etag);
+    c.header('Cache-Control', 'private, max-age=0, must-revalidate');
+    if (c.req.header('If-None-Match') === etag) return c.body(null, 304);
+    const cached = await c.env.CACHE.get<NutritionCatalog>(NUTRITION_CACHE_KEY, 'json');
+    if (cached && cached.version === version) return c.json(cached);
+    const catalog = await loadNutritionCatalog(c.env.DB);
+    await c.env.CACHE.put(NUTRITION_CACHE_KEY, JSON.stringify(catalog), {
+      expirationTtl: CACHE_TTL_SEC,
+    });
     return c.json(catalog);
   });

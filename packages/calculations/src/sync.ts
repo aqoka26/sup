@@ -20,6 +20,7 @@ export const CONFLICT_POLICIES: Record<SyncEntity, ConflictPolicy> = {
   workout_session_exercises: 'last_writer_wins',
   workout_sets: 'last_writer_wins',
   food_entries: 'last_writer_wins',
+  user_products: 'last_writer_wins',
   water_entries: 'last_writer_wins',
   body_measurements: 'field_merge',
   recovery_entries: 'last_writer_wins',

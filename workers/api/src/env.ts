@@ -15,6 +15,10 @@ export interface Env {
   CORS_ORIGINS: string;
   ACCESS_TOKEN_TTL_SEC: string;
   REFRESH_TOKEN_TTL_DAYS: string;
+  /** Базовый адрес Open Food Facts (по умолчанию https://world.openfoodfacts.org). */
+  OFF_BASE_URL?: string;
+  /** User-Agent для Open Food Facts: «Приложение/версия (контакт)» — требование их API. */
+  OFF_USER_AGENT?: string;
 
   /** Secret (wrangler secret put AUTH_SECRET): HMAC key for access tokens. */
   AUTH_SECRET: string;

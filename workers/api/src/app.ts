@@ -6,6 +6,7 @@ import { ApiError, errorBody } from './errors';
 import { authRoutes } from './routes/auth';
 import { catalogRoutes } from './routes/catalog';
 import { meRoutes } from './routes/me';
+import { productRoutes } from './routes/products';
 
 export function createApp() {
   const app = new Hono<AppEnv>();
@@ -38,6 +39,7 @@ export function createApp() {
     .get('/health', (c) => c.json({ status: 'ok', env: c.env.APP_ENV }))
     .route('/auth', authRoutes)
     .route('/catalog', catalogRoutes)
+    .route('/products', productRoutes)
     .route('/', meRoutes);
 
   app.route('/api/v1', v1);

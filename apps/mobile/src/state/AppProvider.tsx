@@ -19,6 +19,7 @@ import type { SqlDatabase } from '../core/db/types';
 import { SyncEngine, type SyncStatus } from '../core/sync/engine';
 import { LocalStore } from '../core/sync/store';
 import { apiSyncTransport } from '../core/sync/transport';
+import { refreshNutritionCatalog } from '../core/nutrition/catalog';
 import { refreshCatalog } from '../core/training/catalog';
 import { API_URL, deviceTimeZone } from '../platform/config';
 import { databaseNameFor, deleteExpoDatabase, openExpoDatabase } from '../platform/expo-db';
@@ -38,6 +39,8 @@ interface Account {
   store: LocalStore;
   engine: SyncEngine;
   actions: ActionContext;
+  /** Клиент API с токенами текущей сессии (поиск по штрихкоду, облачный поиск продуктов). */
+  api: ApiClient;
 }
 
 interface AppContextValue {
@@ -92,8 +95,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
         // Ошибка сохранена в sync_state и видна в индикаторе; данные остаются в outbox.
       }
       try {
-        // Каталог тренировок: условный запрос, при неизменной версии сервер отвечает 304.
-        if (await refreshCatalog(acc.db, api)) acc.store.bus.emit('sync');
+        // Каталоги тренировок и питания: условные запросы, при неизменной версии сервер отвечает 304.
+        const [training, nutrition] = await Promise.all([
+          refreshCatalog(acc.db, api),
+          refreshNutritionCatalog(acc.db, api),
+        ]);
+        if (training || nutrition) acc.store.bus.emit('sync');
       } catch {
         // Без сети работает ранее сохранённый каталог.
       } finally {
@@ -137,6 +144,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         store,
         engine,
         actions: { store, newId, now: () => new Date(), timeZone: deviceTimeZone() },
+        api,
       };
       accountRef.current = acc;
       setAccount(acc);

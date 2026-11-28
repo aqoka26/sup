@@ -18,8 +18,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   android: {
     package: 'ai.voltfit.app',
     versionCode: 1,
-    // Без лишних разрешений: камера, уведомления и Health Connect добавятся вместе с функциями.
-    permissions: ['USE_BIOMETRIC', 'USE_FINGERPRINT'],
+    // Только нужные разрешения: камера — для сканера штрихкодов; уведомления и Health Connect
+    // добавятся вместе с функциями.
+    permissions: ['USE_BIOMETRIC', 'USE_FINGERPRINT', 'CAMERA'],
     blockedPermissions: ['android.permission.RECORD_AUDIO'],
     adaptiveIcon: { backgroundColor: '#0D0F12' },
   },
@@ -30,6 +31,14 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     'expo-font',
     ['expo-splash-screen', { backgroundColor: '#0D0F12', imageWidth: 160 }],
     ['expo-local-authentication', { faceIDPermission: 'Подтверждение входа в VOLT FIT AI' }],
+    [
+      'expo-camera',
+      {
+        cameraPermission: 'Камера нужна, чтобы сканировать штрихкоды продуктов',
+        recordAudioAndroid: false,
+        barcodeScannerEnabled: true,
+      },
+    ],
   ],
   experiments: { typedRoutes: true },
   extra: {

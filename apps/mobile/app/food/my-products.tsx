@@ -14,7 +14,8 @@ export default function MyProducts() {
       <Button label="Создать продукт" onPress={() => router.push('/food/product-form')} />
       {data?.length === 0 ? (
         <Text style={t.bodySecondary}>
-          Здесь будут продукты, которых нет в каталоге: добавь их по этикетке, и они найдутся поиском и по штрихкоду.
+          Здесь будут продукты, которых нет в каталоге: добавь их по этикетке, и они найдутся
+          поиском и по штрихкоду.
         </Text>
       ) : null}
       {data?.map((p) => (
@@ -27,7 +28,11 @@ export default function MyProducts() {
         >
           <Text style={t.body}>{p.name}</Text>
           <Text style={t.caption}>
-            {[p.brand, `${fmt(p.nutrition.calories, 0)} ккал / 100 ${p.baseUnit === 'ml' ? 'мл' : 'г'}`, p.gtin14 ? `штрихкод ${p.gtin14.replace(/^0/, '')}` : null]
+            {[
+              p.brand,
+              `${fmt(p.nutrition.calories, 0)} ккал / 100 ${p.baseUnit === 'ml' ? 'мл' : 'г'}`,
+              p.gtin14 ? `штрихкод ${p.gtin14.replace(/^0/, '')}` : null,
+            ]
               .filter(Boolean)
               .join(' · ')}
           </Text>

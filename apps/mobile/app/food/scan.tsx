@@ -5,7 +5,11 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';
 import { describeError } from '../../src/core/api/client';
-import { lookupScannedCode, lookupTypedBarcode, type BarcodeOutcome } from '../../src/core/nutrition/barcode';
+import {
+  lookupScannedCode,
+  lookupTypedBarcode,
+  type BarcodeOutcome,
+} from '../../src/core/nutrition/barcode';
 import { foodKey } from '../../src/core/nutrition/catalog';
 import { useAccount } from '../../src/state/AppProvider';
 import { Button, Card, ErrorText, Field, Row, Screen } from '../../src/ui/components';
@@ -112,16 +116,34 @@ export default function Scan() {
 
       {permission?.granted ? (
         <Row style={{ gap: spacing.sm, flexWrap: 'wrap' }}>
-          <Button compact kind="secondary" label={torch ? 'Выключить фонарик' : 'Фонарик'} onPress={() => setTorch((v) => !v)} />
-          <Button compact kind="secondary" label="Распознать по фото" onPress={() => void scanPhoto()} />
+          <Button
+            compact
+            kind="secondary"
+            label={torch ? 'Выключить фонарик' : 'Фонарик'}
+            onPress={() => setTorch((v) => !v)}
+          />
+          <Button
+            compact
+            kind="secondary"
+            label="Распознать по фото"
+            onPress={() => void scanPhoto()}
+          />
         </Row>
       ) : null}
       {busy ? <Text style={t.bodySecondary}>Ищем товар…</Text> : null}
       <ErrorText>{error}</ErrorText>
-      {result ? <Outcome result={result} onAgain={again} onCreate={createProduct} meal={meal} date={date} /> : null}
+      {result ? (
+        <Outcome result={result} onAgain={again} onCreate={createProduct} meal={meal} date={date} />
+      ) : null}
 
       <Card title="Ввести код вручную">
-        <Field label="Цифры штрихкода" value={manual} onChangeText={setManual} keyboardType="number-pad" placeholder="8–14 цифр" />
+        <Field
+          label="Цифры штрихкода"
+          value={manual}
+          onChangeText={setManual}
+          keyboardType="number-pad"
+          placeholder="8–14 цифр"
+        />
         <Button
           kind="secondary"
           label="Найти"
@@ -154,12 +176,17 @@ function Outcome({
         <Card title="Маркировка «Честный ЗНАК»">
           <Text style={t.body}>Товар: {result.item.name}</Text>
           <Text style={t.caption}>
-            Код маркировки прочитан{result.expiry ? `, годен до ${result.expiry}` : ''}. Подлинность через приложение
-            не проверяется.
+            Код маркировки прочитан{result.expiry ? `, годен до ${result.expiry}` : ''}. Подлинность
+            через приложение не проверяется.
           </Text>
           <Button
             label="Добавить в дневник"
-            onPress={() => router.replace({ pathname: '/food/item', params: { key: foodKey(result.item.ref), meal, date } })}
+            onPress={() =>
+              router.replace({
+                pathname: '/food/item',
+                params: { key: foodKey(result.item.ref), meal, date },
+              })
+            }
           />
           <Button kind="ghost" label="Сканировать снова" onPress={onAgain} />
         </Card>
@@ -168,7 +195,10 @@ function Outcome({
     case 'marking_not_found':
       return (
         <Card title="Товар не найден">
-          <Text style={t.body}>Штрихкода {result.gtin14.replace(/^0/, '')} нет в базах. Добавь продукт по этикетке — в следующий раз он найдётся сразу.</Text>
+          <Text style={t.body}>
+            Штрихкода {result.gtin14.replace(/^0/, '')} нет в базах. Добавь продукт по этикетке — в
+            следующий раз он найдётся сразу.
+          </Text>
           <Button label="Создать продукт" onPress={() => onCreate(result.gtin14)} />
           <Button kind="ghost" label="Сканировать снова" onPress={onAgain} />
         </Card>
@@ -199,7 +229,9 @@ function Outcome({
     case 'url':
       return (
         <Card title="QR-код со ссылкой">
-          <Text style={t.body}>Ссылка ведёт на сайт {result.host}. Мы не открываем ссылки из QR-кодов автоматически.</Text>
+          <Text style={t.body}>
+            Ссылка ведёт на сайт {result.host}. Мы не открываем ссылки из QR-кодов автоматически.
+          </Text>
           <Button kind="secondary" label="Сканировать снова" onPress={onAgain} />
         </Card>
       );
@@ -214,7 +246,12 @@ function Outcome({
 }
 
 const styles = StyleSheet.create({
-  cameraBox: { height: 320, borderRadius: radii.card, overflow: 'hidden', backgroundColor: colors.surfaceSecondary },
+  cameraBox: {
+    height: 320,
+    borderRadius: radii.card,
+    overflow: 'hidden',
+    backgroundColor: colors.surfaceSecondary,
+  },
   frame: {
     position: 'absolute',
     left: '12%',

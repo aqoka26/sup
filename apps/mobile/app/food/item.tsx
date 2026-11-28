@@ -5,7 +5,12 @@ import { useEffect, useState } from 'react';
 import { Text } from 'react-native';
 import { getProfile } from '../../src/core/data/queries';
 import { matchingAllergens } from '../../src/core/nutrition/allergens';
-import { getFoodItem, getMealTypes, parseFoodKey, setFoodFavorite } from '../../src/core/nutrition/catalog';
+import {
+  getFoodItem,
+  getMealTypes,
+  parseFoodKey,
+  setFoodFavorite,
+} from '../../src/core/nutrition/catalog';
 import { entryNutrients, logFood, unitsFor } from '../../src/core/nutrition/diary';
 import { useAccount, useLiveQuery } from '../../src/state/AppProvider';
 import { AmountEditor, parseAmount } from '../../src/ui/AmountEditor';
@@ -16,7 +21,12 @@ import { colors, t } from '../../src/ui/theme';
 
 /** Добавление продукта, своего продукта или порции рецепта в дневник. */
 export default function FoodItemScreen() {
-  const params = useLocalSearchParams<{ key: string; meal?: string; date?: string; stale?: string }>();
+  const params = useLocalSearchParams<{
+    key: string;
+    meal?: string;
+    date?: string;
+    stale?: string;
+  }>();
   const account = useAccount();
   const ref = parseFoodKey(params.key ?? '');
   const today = toLocalDate(new Date(), account.actions.timeZone);
@@ -67,7 +77,13 @@ export default function FoodItemScreen() {
     setError(null);
     setSaving(true);
     try {
-      await logFood(account.actions, { item, amount: value, unit, mealTypeId: meal, localDate: date });
+      await logFood(account.actions, {
+        item,
+        amount: value,
+        unit,
+        mealTypeId: meal,
+        localDate: date,
+      });
       router.dismissTo('/(tabs)/nutrition');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Не удалось добавить');
@@ -106,32 +122,62 @@ export default function FoodItemScreen() {
         />
         {preview ? (
           <Text style={t.h3} accessibilityLiveRegion="polite">
-            {fmt(preview.calories, 0)} ккал · Б {fmt(preview.proteinG)} · Ж {fmt(preview.fatG)} · У {fmt(preview.carbsG)}
+            {fmt(preview.calories, 0)} ккал · Б {fmt(preview.proteinG)} · Ж {fmt(preview.fatG)} · У{' '}
+            {fmt(preview.carbsG)}
           </Text>
         ) : (
           <ErrorText>{previewError}</ErrorText>
         )}
       </Card>
-      <Chips options={data.meals.map((m) => ({ value: m.id, label: m.name }))} value={meal} onChange={setMeal} />
+      <Chips
+        options={data.meals.map((m) => ({ value: m.id, label: m.name }))}
+        value={meal}
+        onChange={setMeal}
+      />
       <Text style={t.caption}>Дата: {formatLocalDate(date, today)}</Text>
       <ErrorText>{error}</ErrorText>
-      <Button label="Добавить в дневник" onPress={() => void save()} loading={saving} disabled={!preview} />
+      <Button
+        label="Добавить в дневник"
+        onPress={() => void save()}
+        loading={saving}
+        disabled={!preview}
+      />
       <Button
         kind="ghost"
         label={item.isFavorite ? '★ В избранном' : '☆ В избранное'}
-        onPress={() => void setFoodFavorite(account.db, item.ref, !item.isFavorite).then(() => account.store.bus.emit('local'))}
+        onPress={() =>
+          void setFoodFavorite(account.db, item.ref, !item.isFavorite).then(() =>
+            account.store.bus.emit('local'),
+          )
+        }
       />
       {item.ref.kind === 'recipe' ? (
-        <Button kind="ghost" label="Открыть рецепт" onPress={() => router.push({ pathname: '/recipes/[id]', params: { id: item.ref.id, date } })} />
+        <Button
+          kind="ghost"
+          label="Открыть рецепт"
+          onPress={() =>
+            router.push({ pathname: '/recipes/[id]', params: { id: item.ref.id, date } })
+          }
+        />
       ) : null}
       {item.ref.kind === 'user_product' ? (
-        <Button kind="ghost" label="Изменить продукт" onPress={() => router.push({ pathname: '/food/product-form', params: { id: item.ref.id } })} />
+        <Button
+          kind="ghost"
+          label="Изменить продукт"
+          onPress={() =>
+            router.push({ pathname: '/food/product-form', params: { id: item.ref.id } })
+          }
+        />
       ) : null}
       <Card>
         <NutrientTable title={item.baseUnit === 'ml' ? 'На 100 мл' : 'На 100 г'} n={item.per100} />
         <FoodSourceNote item={item} />
-        {item.ingredientsText ? <Text style={t.caption}>Состав: {item.ingredientsText}</Text> : null}
-        {item.source === 'open_food_facts' ? <Text style={t.caption}>{OFF_ATTRIBUTION}</Text> : null}
+        {item.ingredientsText ? (
+          <Text style={t.caption}>Состав: {item.ingredientsText}</Text>
+        ) : null}
+        {item.source === 'open_food_facts' ? (
+          <Text style={t.caption}>{OFF_ATTRIBUTION}</Text>
+        ) : null}
       </Card>
     </Screen>
   );

@@ -117,9 +117,25 @@ export default function AddFood() {
         placeholder="Например: творог, гречка, овсянка"
       />
       <Row style={{ gap: spacing.sm, flexWrap: 'wrap' }}>
-        <Button compact label="Сканировать" onPress={() => router.push({ pathname: '/food/scan', params: { meal, date } })} />
-        <Button compact kind="secondary" label="Быстро ккал" onPress={() => router.push({ pathname: '/food/quick', params: { meal, date } })} />
-        <Button compact kind="secondary" label="Свой продукт" onPress={() => router.push({ pathname: '/food/product-form', params: { name: query.trim() } })} />
+        <Button
+          compact
+          label="Сканировать"
+          onPress={() => router.push({ pathname: '/food/scan', params: { meal, date } })}
+        />
+        <Button
+          compact
+          kind="secondary"
+          label="Быстро ккал"
+          onPress={() => router.push({ pathname: '/food/quick', params: { meal, date } })}
+        />
+        <Button
+          compact
+          kind="secondary"
+          label="Свой продукт"
+          onPress={() =>
+            router.push({ pathname: '/food/product-form', params: { name: query.trim() } })
+          }
+        />
       </Row>
       {!query.trim() ? <Chips options={TABS} value={tab} onChange={setTab} /> : null}
       {!query.trim() && tab === 'catalog' ? (
@@ -131,7 +147,9 @@ export default function AddFood() {
       ) : null}
       <ErrorText>{error}</ErrorText>
 
-      {data?.items.map((item) => <FoodRow key={foodKey(item.ref)} item={item} onPress={() => open(item)} />)}
+      {data?.items.map((item) => (
+        <FoodRow key={foodKey(item.ref)} item={item} onPress={() => open(item)} />
+      ))}
 
       {data && !query.trim() && data.items.length === 0 && tab !== 'saved' ? (
         <Text style={t.bodySecondary}>
@@ -156,14 +174,20 @@ export default function AddFood() {
             >
               <Text style={t.body}>{m.name}</Text>
               <Text style={t.caption}>
-                {m.items.length} поз. · {fmt(m.items.reduce((s, i) => s + (i.nutrients.calories ?? 0), 0), 0)} ккал
+                {m.items.length} поз. ·{' '}
+                {fmt(
+                  m.items.reduce((s, i) => s + (i.nutrients.calories ?? 0), 0),
+                  0,
+                )}{' '}
+                ккал
               </Text>
             </Pressable>
           ))
         : null}
       {tab === 'saved' && !query.trim() && data?.saved.length === 0 ? (
         <Text style={t.bodySecondary}>
-          Сохраняй приём пищи кнопкой «Сохранить блюдо» в дневнике, чтобы добавлять его одним нажатием.
+          Сохраняй приём пищи кнопкой «Сохранить блюдо» в дневнике, чтобы добавлять его одним
+          нажатием.
         </Text>
       ) : null}
 
@@ -172,7 +196,9 @@ export default function AddFood() {
           <>
             <Text style={t.label}>ОБЛАЧНАЯ БАЗА</Text>
             {remote.filter((p) => !localIds.has(p.id)).length === 0 ? (
-              <Text style={t.caption}>Новых совпадений нет. Попробуй сканер или создай свой продукт.</Text>
+              <Text style={t.caption}>
+                Новых совпадений нет. Попробуй сканер или создай свой продукт.
+              </Text>
             ) : null}
             {remote
               .filter((p) => !localIds.has(p.id))
@@ -186,7 +212,10 @@ export default function AddFood() {
                 >
                   <Text style={t.body}>{p.name}</Text>
                   <Text style={t.caption}>
-                    {[p.brand, `${fmt(p.per100.calories, 0)} ккал / 100 ${p.baseUnit === 'ml' ? 'мл' : 'г'}`]
+                    {[
+                      p.brand,
+                      `${fmt(p.per100.calories, 0)} ккал / 100 ${p.baseUnit === 'ml' ? 'мл' : 'г'}`,
+                    ]
                       .filter(Boolean)
                       .join(' · ')}
                   </Text>
@@ -194,7 +223,12 @@ export default function AddFood() {
               ))}
           </>
         ) : (
-          <Button kind="ghost" label="Искать в облачной базе" loading={remoteBusy} onPress={() => void searchCloud()} />
+          <Button
+            kind="ghost"
+            label="Искать в облачной базе"
+            loading={remoteBusy}
+            onPress={() => void searchCloud()}
+          />
         )
       ) : null}
     </Screen>

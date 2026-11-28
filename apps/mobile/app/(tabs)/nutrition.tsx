@@ -105,12 +105,45 @@ export default function Nutrition() {
       )}
 
       <Row style={{ gap: spacing.sm, flexWrap: 'wrap' }}>
-        <Button compact label="Сканер" onPress={() => router.push({ pathname: '/food/scan', params: { meal: groups[0]?.mealTypeId ?? 'meal-breakfast', date } })} />
-        <Button compact kind="secondary" label="Рецепты" onPress={() => router.push({ pathname: '/recipes', params: { date } })} />
-        <Button compact kind="secondary" label="Быстро ккал" onPress={() => router.push({ pathname: '/food/quick', params: { meal: groups[0]?.mealTypeId ?? 'meal-breakfast', date } })} />
-        <Button compact kind="ghost" label="Повторить вчера" onPress={() => void repeatYesterday()} />
+        <Button
+          compact
+          label="Сканер"
+          onPress={() =>
+            router.push({
+              pathname: '/food/scan',
+              params: { meal: groups[0]?.mealTypeId ?? 'meal-breakfast', date },
+            })
+          }
+        />
+        <Button
+          compact
+          kind="secondary"
+          label="Рецепты"
+          onPress={() => router.push({ pathname: '/recipes', params: { date } })}
+        />
+        <Button
+          compact
+          kind="secondary"
+          label="Быстро ккал"
+          onPress={() =>
+            router.push({
+              pathname: '/food/quick',
+              params: { meal: groups[0]?.mealTypeId ?? 'meal-breakfast', date },
+            })
+          }
+        />
+        <Button
+          compact
+          kind="ghost"
+          label="Повторить вчера"
+          onPress={() => void repeatYesterday()}
+        />
       </Row>
-      {notice ? <Text style={[t.caption, { color: colors.success }]} accessibilityLiveRegion="polite">{notice}</Text> : null}
+      {notice ? (
+        <Text style={[t.caption, { color: colors.success }]} accessibilityLiveRegion="polite">
+          {notice}
+        </Text>
+      ) : null}
       <ErrorText>{error}</ErrorText>
 
       {groups.map((g) => (
@@ -129,9 +162,19 @@ export default function Nutrition() {
           {g.entries.length === 0 ? <Text style={t.caption}>Пока ничего не добавлено</Text> : null}
           <Row style={{ gap: spacing.sm, flexWrap: 'wrap' }}>
             <Button compact label="Добавить" onPress={() => add(g.mealTypeId)} />
-            <Button compact kind="ghost" label="Как вчера" onPress={() => void repeatYesterday(g.mealTypeId)} />
+            <Button
+              compact
+              kind="ghost"
+              label="Как вчера"
+              onPress={() => void repeatYesterday(g.mealTypeId)}
+            />
             {g.entries.length ? (
-              <Button compact kind="ghost" label="Сохранить блюдо" onPress={() => void saveMeal(g.mealTypeId)} />
+              <Button
+                compact
+                kind="ghost"
+                label="Сохранить блюдо"
+                onPress={() => void saveMeal(g.mealTypeId)}
+              />
             ) : null}
           </Row>
         </Card>
@@ -145,24 +188,36 @@ export default function Nutrition() {
                 {formatLocalDate(d.localDate, today)}
               </Text>
               <Text style={t.caption}>
-                {d.entries ? `${d.calories} ккал · Б ${fmt(d.proteinG, 0)} Ж ${fmt(d.fatG, 0)} У ${fmt(d.carbsG, 0)}` : 'нет записей'}
+                {d.entries
+                  ? `${d.calories} ккал · Б ${fmt(d.proteinG, 0)} Ж ${fmt(d.fatG, 0)} У ${fmt(d.carbsG, 0)}`
+                  : 'нет записей'}
               </Text>
             </Row>
             {data.goal ? (
-              <ProgressBar value={d.calories} max={data.goal.calories} label={`Калории за ${d.localDate}`} />
+              <ProgressBar
+                value={d.calories}
+                max={data.goal.calories}
+                label={`Калории за ${d.localDate}`}
+              />
             ) : null}
           </View>
         ))}
         {data?.week.average ? (
           <Text style={t.caption}>
-            В среднем за дни с записями: {data.week.average.calories} ккал, Б {fmt(data.week.average.proteinG, 0)} · Ж{' '}
-            {fmt(data.week.average.fatG, 0)} · У {fmt(data.week.average.carbsG, 0)}
+            В среднем за дни с записями: {data.week.average.calories} ккал, Б{' '}
+            {fmt(data.week.average.proteinG, 0)} · Ж {fmt(data.week.average.fatG, 0)} · У{' '}
+            {fmt(data.week.average.carbsG, 0)}
           </Text>
         ) : null}
       </Card>
 
       <Card title="Вода">
-        <ProgressBar value={water} max={data?.goal?.waterMl ?? 0} color={colors.info} label="Вода за день" />
+        <ProgressBar
+          value={water}
+          max={data?.goal?.waterMl ?? 0}
+          color={colors.info}
+          label="Вода за день"
+        />
         <Text style={t.caption}>
           {water} из {data?.goal?.waterMl ?? 0} мл
         </Text>
@@ -172,7 +227,9 @@ export default function Nutrition() {
       </Card>
 
       {data?.profile?.allergies.length ? (
-        <Text style={t.caption}>Твои аллергии: {data.profile.allergies.join(', ')} — продукты с ними помечаются.</Text>
+        <Text style={t.caption}>
+          Твои аллергии: {data.profile.allergies.join(', ')} — продукты с ними помечаются.
+        </Text>
       ) : null}
       {data?.hasOff ? <Text style={t.caption}>{OFF_ATTRIBUTION}</Text> : null}
       <Button kind="ghost" label="Мои продукты" onPress={() => router.push('/food/my-products')} />

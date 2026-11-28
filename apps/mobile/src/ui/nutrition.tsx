@@ -18,7 +18,11 @@ export const listItemStyle = StyleSheet.create({
   },
 }).item;
 
-const dateFmt = new Intl.DateTimeFormat('ru-RU', { weekday: 'short', day: 'numeric', month: 'long' });
+const dateFmt = new Intl.DateTimeFormat('ru-RU', {
+  weekday: 'short',
+  day: 'numeric',
+  month: 'long',
+});
 
 export function formatLocalDate(localDate: string, today: string): string {
   if (localDate === today) return 'Сегодня';

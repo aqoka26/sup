@@ -30,7 +30,8 @@ const ERRORS: Record<string, string> = {
   GTIN_INVALID: 'Штрихкод с неверной контрольной цифрой',
 };
 
-const str = (v: number | null | undefined) => (v === null || v === undefined ? '' : String(v).replace('.', ','));
+const str = (v: number | null | undefined) =>
+  v === null || v === undefined ? '' : String(v).replace('.', ',');
 
 /** Создание и правка своего продукта (значения на 100 г или 100 мл, как на этикетке). */
 export default function ProductForm() {
@@ -76,7 +77,9 @@ export default function ProductForm() {
       baseUnit,
       servingSize: num(serving),
       densityGPerMl: num(density),
-      nutrition: Object.fromEntries(FIELDS.map((f) => [f.key, num(values[f.key])])) as unknown as NutrientsFull,
+      nutrition: Object.fromEntries(
+        FIELDS.map((f) => [f.key, num(values[f.key])]),
+      ) as unknown as NutrientsFull,
       allergens,
       source: 'user_input' as const,
     };
@@ -85,7 +88,9 @@ export default function ProductForm() {
       const issue = parsed.error.issues[0];
       return setError(
         (issue && ERRORS[issue.message]) ??
-          (issue?.path[0] === 'name' ? 'Укажи название' : 'Проверь значения: на 100 г — от 0 до 100 г, калории до 950'),
+          (issue?.path[0] === 'name'
+            ? 'Укажи название'
+            : 'Проверь значения: на 100 г — от 0 до 100 г, калории до 950'),
       );
     }
     if (parsed.data.nutrition.calories === null) return setError('Укажи хотя бы калории');
@@ -107,7 +112,12 @@ export default function ProductForm() {
     <Screen edges={['bottom']}>
       <Field label="Название" value={name} onChangeText={setName} />
       <Field label="Бренд (необязательно)" value={brand} onChangeText={setBrand} />
-      <Field label="Штрихкод (необязательно)" value={gtin} onChangeText={setGtin} keyboardType="number-pad" />
+      <Field
+        label="Штрихкод (необязательно)"
+        value={gtin}
+        onChangeText={setGtin}
+        keyboardType="number-pad"
+      />
       <Chips
         options={[
           { value: 'g', label: 'На 100 г' },
@@ -126,9 +136,16 @@ export default function ProductForm() {
             keyboardType="decimal-pad"
           />
         ))}
-        <Text style={t.caption}>Оставь поле пустым, если значения нет на этикетке — оно не будет считаться нулём.</Text>
+        <Text style={t.caption}>
+          Оставь поле пустым, если значения нет на этикетке — оно не будет считаться нулём.
+        </Text>
       </Card>
-      <Field label={`Порция, ${baseUnit === 'ml' ? 'мл' : 'г'} (необязательно)`} value={serving} onChangeText={setServing} keyboardType="decimal-pad" />
+      <Field
+        label={`Порция, ${baseUnit === 'ml' ? 'мл' : 'г'} (необязательно)`}
+        value={serving}
+        onChangeText={setServing}
+        keyboardType="decimal-pad"
+      />
       <Field
         label="Плотность, г/мл (необязательно)"
         value={density}
@@ -141,11 +158,15 @@ export default function ProductForm() {
         multiple
         options={ALLERGEN_CODES.map((a) => ({ value: a, label: ALLERGEN_LABELS[a] }))}
         value={allergens}
-        onChange={(a) => setAllergens((s) => (s.includes(a) ? s.filter((x) => x !== a) : [...s, a]))}
+        onChange={(a) =>
+          setAllergens((s) => (s.includes(a) ? s.filter((x) => x !== a) : [...s, a]))
+        }
       />
       <ErrorText>{error}</ErrorText>
       <Button label="Сохранить продукт" onPress={() => void save()} />
-      {params.id ? <Button kind="danger" label="Удалить продукт" onPress={() => void remove()} /> : null}
+      {params.id ? (
+        <Button kind="danger" label="Удалить продукт" onPress={() => void remove()} />
+      ) : null}
     </Screen>
   );
 }

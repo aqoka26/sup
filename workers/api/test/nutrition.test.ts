@@ -18,7 +18,8 @@ function offBody(code: string, overrides: Record<string, unknown> = {}) {
       product_quantity: 930,
       product_quantity_unit: 'ml',
       serving_quantity: 200,
-      image_front_small_url: 'https://images.openfoodfacts.org/images/products/kefir/front_ru.200.jpg',
+      image_front_small_url:
+        'https://images.openfoodfacts.org/images/products/kefir/front_ru.200.jpg',
       allergens_tags: ['en:milk'],
       ingredients_text_ru: 'нормализованное молоко, закваска',
       nutriments: {
@@ -70,7 +71,13 @@ describe('Open Food Facts parser', () => {
     const p = parseOffProduct({
       code: '4600000000008',
       product_name: 'Батончик',
-      nutriments: { 'energy-kj_100g': 1674, proteins_100g: 80, fat_100g: 30, carbohydrates_100g: 10, sugars_100g: 40 },
+      nutriments: {
+        'energy-kj_100g': 1674,
+        proteins_100g: 80,
+        fat_100g: 30,
+        carbohydrates_100g: 10,
+        sugars_100g: 40,
+      },
     })!;
     expect(p.per100.calories).toBe(400); // из кДж
     expect(p.per100.proteinG).toBeNull(); // сумма БЖУ > 100 г
@@ -115,7 +122,9 @@ describe('nutrition catalog', () => {
     }
     const syrniki = catalog.recipes.find((x) => x.id === 'rcp_syrniki')!;
     expect(syrniki.allergens).toEqual(['eggs', 'gluten', 'milk']);
-    expect(syrniki.tags).toEqual(expect.arrayContaining(['breakfast', 'vegetarian', 'high_protein']));
+    expect(syrniki.tags).toEqual(
+      expect.arrayContaining(['breakfast', 'vegetarian', 'high_protein']),
+    );
 
     const again = await call('/catalog/nutrition', {
       token: u.accessToken,
@@ -171,7 +180,9 @@ describe('barcode lookup', () => {
     const u = await guest();
     const spy = vi
       .spyOn(globalThis, 'fetch')
-      .mockImplementation(async () => json({ status: 0, status_verbose: 'product not found' }, 404));
+      .mockImplementation(async () =>
+        json({ status: 0, status_verbose: 'product not found' }, 404),
+      );
     const missing = await call('/products/barcode/4600000000008', { token: u.accessToken });
     expect(missing.status).toBe(404);
     expect(missing.json.error.code).toBe('PRODUCT_NOT_FOUND');
@@ -306,7 +317,11 @@ describe('user products and food entries sync', () => {
 
     const pull = await call('/sync/pull?cursor=0', { token: u.accessToken });
     const product = pull.json.records.find((c: { entity: string }) => c.entity === 'user_products');
-    expect(product.data).toMatchObject({ name: 'Домашний пирог', nutrition, allergens: ['gluten', 'eggs'] });
+    expect(product.data).toMatchObject({
+      name: 'Домашний пирог',
+      nutrition,
+      allergens: ['gluten', 'eggs'],
+    });
   });
 
   it('rejects invalid user products and foreign references', async () => {

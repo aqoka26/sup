@@ -15,6 +15,9 @@ import { SyncEngine } from '../src/core/sync/engine';
 import { LocalStore } from '../src/core/sync/store';
 import { apiSyncTransport } from '../src/core/sync/transport';
 import { openNodeDatabase } from './node-db';
+import { lookupScannedCode, saveUserProduct } from '../src/core/nutrition/barcode';
+import { getFoodItem, refreshNutritionCatalog } from '../src/core/nutrition/catalog';
+import { listDayEntries, logFood, totalsOf } from '../src/core/nutrition/diary';
 import { getExercisesByIds, getProgram, refreshCatalog } from '../src/core/training/catalog';
 import {
   completeSet,
@@ -185,4 +188,98 @@ describe.skipIf(!API_URL)('live API', () => {
       await a.api.post('/account/delete', { confirm: 'DELETE' }).catch(() => undefined);
     }
   }, 60_000);
+
+  it('nutrition: catalog, real Open Food Facts barcode lookup, diary entries sync to another device', async () => {
+    const a = await device();
+    await a.session.signInGuest();
+    try {
+      await a.engine.sync();
+      expect(await refreshNutritionCatalog(a.db, a.api)).toBe(true);
+      expect(await refreshNutritionCatalog(a.db, a.api)).toBe(false);
+      const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Moscow' }).format(
+        new Date(),
+      );
+
+      const oats = (await getFoodItem(a.db, { kind: 'product', id: 'p_oats_rolled' }))!;
+      await logFood(a.actions, {
+        item: oats,
+        amount: 60,
+        unit: 'g',
+        mealTypeId: 'meal-breakfast',
+        localDate: today,
+      });
+      const recipe = (await getFoodItem(a.db, { kind: 'recipe', id: 'rcp_syrniki' }))!;
+      await logFood(a.actions, {
+        item: recipe,
+        amount: 1,
+        unit: 'serving',
+        mealTypeId: 'meal-dinner',
+        localDate: today,
+      });
+
+      // Реальный товар из Open Food Facts (Nutella 400 г) через сервер.
+      const scanned = await lookupScannedCode(a.db, a.api, '3017620422003', 'ean13');
+      const offItem = scanned.kind === 'found' ? scanned.item : null;
+      if (offItem) {
+        expect(offItem.source).toBe('open_food_facts');
+        expect(offItem.per100.calories).toBeGreaterThan(400);
+        await logFood(a.actions, {
+          item: offItem,
+          amount: 15,
+          unit: 'g',
+          mealTypeId: 'meal-snack',
+          localDate: today,
+        });
+      } else {
+        // OFF может временно не отвечать — это допустимый результат, но не «не найдено».
+        expect(scanned.kind).toBe('unavailable');
+      }
+
+      const pid = await saveUserProduct(a.actions, {
+        name: 'E2E батончик',
+        brand: null,
+        gtin14: null,
+        baseUnit: 'g',
+        servingSize: 50,
+        densityGPerMl: null,
+        nutrition: {
+          calories: 400,
+          proteinG: 20,
+          fatG: 15,
+          carbsG: 45,
+          fiberG: null,
+          sugarG: 20,
+          saltG: 0.3,
+          saturatedFatG: null,
+        },
+        allergens: ['milk'],
+        source: 'user_input',
+      });
+      const bar = (await getFoodItem(a.db, { kind: 'user_product', id: pid }))!;
+      await logFood(a.actions, {
+        item: bar,
+        amount: 1,
+        unit: 'serving',
+        mealTypeId: 'meal-snack',
+        localDate: today,
+      });
+
+      await a.engine.sync();
+      expect(await a.engine.status()).toMatchObject({ pending: 0, failed: 0, conflicts: 0 });
+      const local = totalsOf(await listDayEntries(a.db, today));
+
+      const email = `e2e-${randomUUID()}@example.com`;
+      const password = `pw-${randomUUID()}`;
+      await a.session.registerWithEmail({ email, password });
+      const b = await device();
+      await b.session.loginWithEmail({ email, password });
+      await b.engine.sync();
+      const remote = await listDayEntries(b.db, today);
+      expect(remote).toHaveLength(offItem ? 4 : 3);
+      expect(totalsOf(remote).total.calories).toBe(local.total.calories);
+      expect(remote.find((e) => e.userProductId === pid)).toMatchObject({ calories: 200 });
+    } finally {
+      await a.api.post('/account/delete', { confirm: 'DELETE' }).catch(() => undefined);
+    }
+  }, 90_000);
 });

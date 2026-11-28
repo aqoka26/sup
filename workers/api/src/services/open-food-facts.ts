@@ -134,8 +134,7 @@ export function parseOffProduct(raw: unknown): OffProduct | null {
   }
   const unit = str(p.product_quantity_unit, 8)?.toLowerCase();
   const quantity = str(p.quantity, 40)?.toLowerCase() ?? '';
-  const baseUnit: 'g' | 'ml' =
-    unit === 'ml' || /\d\s*(ml|мл|l|л|cl)\b/.test(quantity) ? 'ml' : 'g';
+  const baseUnit: 'g' | 'ml' = unit === 'ml' || /\d\s*(ml|мл|l|л|cl)\b/.test(quantity) ? 'ml' : 'g';
   const servingSize = num(p.serving_quantity);
   const packageSize = num(p.product_quantity);
   const image = str(p.image_front_small_url, 500);
@@ -156,8 +155,10 @@ export function parseOffProduct(raw: unknown): OffProduct | null {
     brand: str(p.brands, 120)?.split(',')[0]?.trim() ?? null,
     imageUrl: image && image.startsWith('https://') ? image : null,
     baseUnit,
-    servingSize: servingSize !== null && servingSize > 0 && servingSize <= 5000 ? servingSize : null,
-    packageSize: packageSize !== null && packageSize > 0 && packageSize <= 100000 ? packageSize : null,
+    servingSize:
+      servingSize !== null && servingSize > 0 && servingSize <= 5000 ? servingSize : null,
+    packageSize:
+      packageSize !== null && packageSize > 0 && packageSize <= 100000 ? packageSize : null,
     per100,
     allergens,
     ingredientsText: str(p.ingredients_text_ru, 4000) ?? str(p.ingredients_text, 4000),

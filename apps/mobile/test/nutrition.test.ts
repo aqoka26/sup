@@ -490,3 +490,18 @@ describe('barcode lookup chain', () => {
     expect(calls).toHaveLength(0);
   });
 });
+
+describe('allergy matching', () => {
+  it('maps free-text allergies from the questionnaire to allergen codes', async () => {
+    const { allergenCodesFromText, matchingAllergens } =
+      await import('../src/core/nutrition/allergens');
+    expect(allergenCodesFromText(['Арахис', 'лактоза', 'грецкие орехи']).sort()).toEqual([
+      'milk',
+      'nuts',
+      'peanuts',
+    ]);
+    expect(allergenCodesFromText(['мускатный орех'])).toEqual(['nuts']);
+    expect(matchingAllergens(['gluten', 'milk'], ['непереносимость лактозы'])).toEqual(['milk']);
+    expect(matchingAllergens(['gluten'], [])).toEqual([]);
+  });
+});

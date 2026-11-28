@@ -47,13 +47,24 @@ export default function QuickAdd() {
 
   return (
     <Screen edges={['bottom']}>
-      <Chips options={(meals ?? []).map((m) => ({ value: m.id, label: m.name }))} value={meal} onChange={setMeal} />
+      <Chips
+        options={(meals ?? []).map((m) => ({ value: m.id, label: m.name }))}
+        value={meal}
+        onChange={setMeal}
+      />
       <Field label="Калории" value={kcal} onChangeText={setKcal} keyboardType="number-pad" />
-      <Field label="Название (необязательно)" value={name} onChangeText={setName} placeholder="Например: обед в кафе" />
+      <Field
+        label="Название (необязательно)"
+        value={name}
+        onChangeText={setName}
+        placeholder="Например: обед в кафе"
+      />
       <Field label="Белки, г" value={p} onChangeText={setP} keyboardType="decimal-pad" />
       <Field label="Жиры, г" value={f} onChangeText={setF} keyboardType="decimal-pad" />
       <Field label="Углеводы, г" value={c} onChangeText={setC} keyboardType="decimal-pad" />
-      <Text style={t.caption}>Пустые поля не считаются нулём: в итогах дня они будут отмечены как неизвестные.</Text>
+      <Text style={t.caption}>
+        Пустые поля не считаются нулём: в итогах дня они будут отмечены как неизвестные.
+      </Text>
       <ErrorText>{error}</ErrorText>
       <Button label="Добавить" onPress={() => void save()} disabled={!kcal.trim()} />
     </Screen>

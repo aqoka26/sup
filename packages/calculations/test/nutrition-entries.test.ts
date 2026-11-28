@@ -47,7 +47,7 @@ describe('nutrientsForAmount', () => {
 });
 
 describe('recipeNutrition', () => {
-  const products = new Map([
+  const products = new Map<string, { per100: NutrientsFull }>([
     ['oats', oats],
     ['milk', milk],
     ['water', { per100: full({ calories: 0, proteinG: 0, fatG: 0, carbsG: 0, fiberG: 0 }) }],

@@ -66,7 +66,13 @@ export function AmountEditor({
       />
       <Row style={{ gap: spacing.xs, flexWrap: 'wrap' }}>
         {presets.map((p) => (
-          <Button key={p} compact kind="secondary" label={fmtNum(p)} onPress={() => onAmount(fmtNum(p))} />
+          <Button
+            key={p}
+            compact
+            kind="secondary"
+            label={fmtNum(p)}
+            onPress={() => onAmount(fmtNum(p))}
+          />
         ))}
       </Row>
       {unit === 'ml' || (baseUnit === 'ml' && unit === 'g') ? (

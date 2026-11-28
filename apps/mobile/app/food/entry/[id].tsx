@@ -16,7 +16,16 @@ import {
 } from '../../../src/core/nutrition/diary';
 import { useAccount, useLiveQuery } from '../../../src/state/AppProvider';
 import { AmountEditor, parseAmount } from '../../../src/ui/AmountEditor';
-import { Button, Card, Chips, ErrorText, Field, Loading, Row, Screen } from '../../../src/ui/components';
+import {
+  Button,
+  Card,
+  Chips,
+  ErrorText,
+  Field,
+  Loading,
+  Row,
+  Screen,
+} from '../../../src/ui/components';
 import { fmt } from '../../../src/ui/labels';
 import { formatLocalDate, NutrientTable } from '../../../src/ui/nutrition';
 import { spacing, t } from '../../../src/ui/theme';
@@ -35,7 +44,11 @@ export default function EntryScreen() {
     async (db) => {
       const entry = await getEntry(db, id);
       const ref = entry ? refOfEntry(entry) : null;
-      return { entry, item: ref ? await getFoodItem(db, ref) : null, meals: await getMealTypes(db) };
+      return {
+        entry,
+        item: ref ? await getFoodItem(db, ref) : null,
+        meals: await getMealTypes(db),
+      };
     },
     [id],
   );
@@ -70,18 +83,25 @@ export default function EntryScreen() {
   };
 
   const value = parseAmount(amount);
-  const units: EntryUnit[] = data.item && unit !== 'kcal_quick' ? unitsFor(data.item) : [entry.unit];
+  const units: EntryUnit[] =
+    data.item && unit !== 'kcal_quick' ? unitsFor(data.item) : [entry.unit];
 
   return (
     <Screen edges={['bottom']}>
       <Text style={t.h2}>{entry.name}</Text>
       <Text style={t.bodySecondary}>
-        {fmt(entry.calories, 0)} ккал · Б {fmt(entry.proteinG)} · Ж {fmt(entry.fatG)} · У {fmt(entry.carbsG)}
+        {fmt(entry.calories, 0)} ккал · Б {fmt(entry.proteinG)} · Ж {fmt(entry.fatG)} · У{' '}
+        {fmt(entry.carbsG)}
         {entry.isEstimate ? ' · оценка' : ''}
       </Text>
       <Card title="Количество">
         {unit === 'kcal_quick' ? (
-          <Field label="Калории" value={amount} onChangeText={setAmount} keyboardType="number-pad" />
+          <Field
+            label="Калории"
+            value={amount}
+            onChangeText={setAmount}
+            keyboardType="number-pad"
+          />
         ) : (
           <AmountEditor
             units={units as FoodUnit[]}
@@ -101,7 +121,9 @@ export default function EntryScreen() {
           label="Сохранить количество"
           loading={busy}
           disabled={!(value > 0)}
-          onPress={() => void run(() => updateEntryAmount(account.actions, entry.id, value, unit), true)}
+          onPress={() =>
+            void run(() => updateEntryAmount(account.actions, entry.id, value, unit), true)
+          }
         />
       </Card>
       <Card title="Приём пищи">
@@ -113,13 +135,38 @@ export default function EntryScreen() {
         <Text style={t.caption}>Дата: {formatLocalDate(entry.localDate, today)}</Text>
         <Row style={{ gap: spacing.sm, flexWrap: 'wrap' }}>
           {entry.localDate !== today ? (
-            <Button compact kind="secondary" label="Перенести на сегодня" onPress={() => void run(() => moveEntry(account.actions, entry.id, { localDate: today }), true)} />
+            <Button
+              compact
+              kind="secondary"
+              label="Перенести на сегодня"
+              onPress={() =>
+                void run(() => moveEntry(account.actions, entry.id, { localDate: today }), true)
+              }
+            />
           ) : null}
-          <Button compact kind="secondary" label="Копировать на сегодня" onPress={() => void run(() => copyEntry(account.actions, entry.id, { localDate: today, mealTypeId: entry.mealTypeId }), true)} />
+          <Button
+            compact
+            kind="secondary"
+            label="Копировать на сегодня"
+            onPress={() =>
+              void run(
+                () =>
+                  copyEntry(account.actions, entry.id, {
+                    localDate: today,
+                    mealTypeId: entry.mealTypeId,
+                  }),
+                true,
+              )
+            }
+          />
         </Row>
       </Card>
       <ErrorText>{error}</ErrorText>
-      <Button kind="danger" label="Удалить запись" onPress={() => void run(() => deleteEntry(account.actions, entry.id), true)} />
+      <Button
+        kind="danger"
+        label="Удалить запись"
+        onPress={() => void run(() => deleteEntry(account.actions, entry.id), true)}
+      />
       <Card>
         <NutrientTable title="В этой записи" n={entry} />
       </Card>

@@ -43,6 +43,18 @@ function Navigator() {
       <Stack.Screen name="exercises/index" options={{ title: 'Упражнения' }} />
       <Stack.Screen name="exercises/[id]" options={{ title: 'Упражнение' }} />
       <Stack.Screen name="workout/[id]" options={{ title: 'Тренировка' }} />
+      <Stack.Screen name="food/add" options={{ title: 'Добавить еду' }} />
+      <Stack.Screen name="food/item" options={{ title: 'Продукт' }} />
+      <Stack.Screen name="food/entry/[id]" options={{ title: 'Запись дневника' }} />
+      <Stack.Screen name="food/scan" options={{ title: 'Сканер' }} />
+      <Stack.Screen
+        name="food/quick"
+        options={{ presentation: 'modal', title: 'Быстрое добавление' }}
+      />
+      <Stack.Screen name="food/product-form" options={{ title: 'Свой продукт' }} />
+      <Stack.Screen name="food/my-products" options={{ title: 'Мои продукты' }} />
+      <Stack.Screen name="recipes/index" options={{ title: 'Рецепты' }} />
+      <Stack.Screen name="recipes/[id]" options={{ title: 'Рецепт' }} />
     </Stack>
   );
 }

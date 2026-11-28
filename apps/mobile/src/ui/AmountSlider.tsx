@@ -72,7 +72,12 @@ export function AmountSlider({
 const THUMB = 28;
 const styles = StyleSheet.create({
   hit: { height: 48, justifyContent: 'center' },
-  track: { height: 6, borderRadius: radii.pill, backgroundColor: colors.surfaceSecondary, overflow: 'hidden' },
+  track: {
+    height: 6,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceSecondary,
+    overflow: 'hidden',
+  },
   fill: { height: 6, backgroundColor: colors.primary },
   thumb: {
     position: 'absolute',

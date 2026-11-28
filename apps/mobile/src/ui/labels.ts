@@ -1,8 +1,11 @@
 import type {
   ActivityLevel,
+  AllergenCode,
   BmrSex,
   ExperienceLevel,
   GoalType,
+  ProductCategory,
+  RecipeTag,
   TrainingLocation,
 } from '@volt/types';
 import type { GoalCaloriesNote } from '@volt/calculations';
@@ -127,3 +130,85 @@ export function formatSetTarget(
     return `${repMin ?? '—'}${repMax && repMax !== repMin ? `–${repMax}` : ''} мин`;
   return `${repMin ?? '—'}${repMax && repMax !== repMin ? `–${repMax}` : ''} повт.`;
 }
+
+// ───────────────────────── Питание ─────────────────────────
+
+export const ALLERGEN_LABELS: Record<AllergenCode, string> = {
+  gluten: 'Глютен',
+  milk: 'Молоко',
+  eggs: 'Яйца',
+  fish: 'Рыба',
+  crustaceans: 'Ракообразные',
+  molluscs: 'Моллюски',
+  nuts: 'Орехи',
+  peanuts: 'Арахис',
+  soy: 'Соя',
+  sesame: 'Кунжут',
+  celery: 'Сельдерей',
+  mustard: 'Горчица',
+};
+
+export const CATEGORY_LABELS: Record<ProductCategory, string> = {
+  grains: 'Крупы и хлеб',
+  legumes: 'Бобовые',
+  dairy: 'Молочное',
+  eggs: 'Яйца',
+  meat: 'Мясо и птица',
+  fish: 'Рыба',
+  vegetables: 'Овощи',
+  fruits: 'Фрукты и ягоды',
+  nuts: 'Орехи и семена',
+  fats: 'Масла',
+  condiments: 'Соусы',
+  sweets: 'Сладкое',
+  drinks: 'Напитки',
+};
+
+export const RECIPE_TAG_LABELS: Record<RecipeTag, string> = {
+  breakfast: 'Завтрак',
+  lunch: 'Обед',
+  dinner: 'Ужин',
+  snack: 'Перекус',
+  dessert: 'Десерт',
+  budget: 'Бюджетно',
+  high_protein: 'Много белка',
+  quick: 'До 15 минут',
+  vegetarian: 'Вегетарианское',
+  fat_loss: 'Для снижения веса',
+  mass_gain: 'Для набора массы',
+};
+
+export const RECIPE_DIFFICULTY_LABELS = {
+  easy: 'Просто',
+  medium: 'Средне',
+  hard: 'Сложно',
+} as const;
+
+export function unitLabel(
+  unit: 'g' | 'ml' | 'serving' | 'kcal_quick',
+  servingLabel?: string | null,
+) {
+  if (unit === 'g') return 'г';
+  if (unit === 'ml') return 'мл';
+  if (unit === 'kcal_quick') return 'ккал';
+  return servingLabel ?? 'порц.';
+}
+
+/** Значение нутриента для показа: неизвестное — «—», а не ноль. */
+export function fmt(v: number | null | undefined, digits = 1): string {
+  if (v === null || v === undefined) return '—';
+  return digits === 0
+    ? String(Math.round(v))
+    : String(Math.round(v * 10 ** digits) / 10 ** digits).replace('.', ',');
+}
+
+export const SOURCE_LABELS = {
+  catalog: 'Каталог VOLT FIT (справочные значения)',
+  open_food_facts: 'Open Food Facts',
+  user: 'Мой продукт',
+  recipe: 'Рецепт',
+} as const;
+
+/** Атрибуция, которую требует лицензия ODbL для данных Open Food Facts. */
+export const OFF_ATTRIBUTION =
+  'Данные о товаре: Open Food Facts (openfoodfacts.org), лицензия ODbL. Значения могут быть неполными — проверь по упаковке.';

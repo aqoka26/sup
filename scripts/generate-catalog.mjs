@@ -1,13 +1,16 @@
-// Генерирует migrations/d1/0008_exercise_catalog.sql из migrations/seed/*.mjs.
-// `node scripts/generate-catalog.mjs --check` — проверяет, что файл актуален (используется в migrations:check).
+// Генерирует миграции каталогов из migrations/seed/*.mjs:
+//   0008_exercise_catalog.sql  — упражнения и программы;
+//   0009_nutrition_catalog.sql — базовые продукты и рецепты.
+// `node scripts/generate-catalog.mjs --check` — проверяет, что файлы актуальны (используется в migrations:check).
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { EXERCISES } from '../migrations/seed/exercises.mjs';
 import { PROGRAMS } from '../migrations/seed/programs.mjs';
+import { ALLERGENS, PRODUCT_CATEGORIES, PRODUCTS } from '../migrations/seed/products.mjs';
+import { RECIPES } from '../migrations/seed/recipes.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const OUT = join(root, 'migrations/d1/0008_exercise_catalog.sql');
 const TS = '2026-11-27T00:00:00.000Z';
 
 const q = (v) =>
@@ -57,7 +60,7 @@ function locations(eq) {
   return loc;
 }
 
-export function buildSql() {
+export function buildTrainingSql() {
   const lines = [
     '-- Сгенерировано scripts/generate-catalog.mjs из migrations/seed. Не редактировать вручную.',
     '-- Каталог упражнений и встроенные программы тренировок.',
@@ -175,22 +178,187 @@ export function buildSql() {
   return lines.join('\n') + '\n';
 }
 
-const sql = buildSql();
-if (process.argv.includes('--check')) {
-  let current = '';
-  try {
-    current = readFileSync(OUT, 'utf8');
-  } catch {
-    // нет файла
+const NUTRIENT_COLUMNS = [
+  'calories',
+  'protein_g',
+  'fat_g',
+  'carbs_g',
+  'fiber_g',
+  'sugar_g',
+  'salt_g',
+  'saturated_fat_g',
+];
+const MEAT_FISH = new Set(['meat', 'fish']);
+/** Должна совпадать с searchKey в workers/api/src/repositories/products.ts. */
+const searchKey = (...parts) =>
+  parts
+    .filter(Boolean)
+    .join(' ')
+    .toLocaleLowerCase('ru')
+    .replaceAll('ё', 'е')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/** Сумма нутриента по ингредиентам; null, если хотя бы у одного значение неизвестно. */
+function recipeTotals(recipe, byId) {
+  const totals = Object.fromEntries(NUTRIENT_COLUMNS.map((k) => [k, 0]));
+  for (const [slug, grams] of recipe.ingredients) {
+    const p = byId.get(slug);
+    NUTRIENT_COLUMNS.forEach((k, i) => {
+      const v = p[4 + i];
+      totals[k] = totals[k] === null || v === null ? null : totals[k] + (v * grams) / 100;
+    });
   }
-  if (current !== sql) {
-    console.error(
-      '✗ migrations/d1/0008_exercise_catalog.sql устарел: запусти node scripts/generate-catalog.mjs',
-    );
-    process.exit(1);
-  }
-  console.log(`catalog: ${EXERCISES.length} exercises, ${PROGRAMS.length} programs — up to date`);
-} else {
-  writeFileSync(OUT, sql);
-  console.log(`catalog: ${EXERCISES.length} exercises, ${PROGRAMS.length} programs -> ${OUT}`);
+  return totals;
 }
+
+export function computedRecipeTags(recipe, byId) {
+  const t = recipeTotals(recipe, byId);
+  const tags = new Set(recipe.tags);
+  const kcalServing = t.calories / recipe.servings;
+  const proteinShare = (t.protein_g * 4) / Math.max(t.calories, 1);
+  if (proteinShare >= 0.25 && t.protein_g / recipe.servings >= 15) tags.add('high_protein');
+  if (recipe.time <= 15) tags.add('quick');
+  if (recipe.ingredients.every(([slug]) => !MEAT_FISH.has(byId.get(slug)[3])))
+    tags.add('vegetarian');
+  if (kcalServing < 450 && proteinShare >= 0.25) tags.add('fat_loss');
+  if (kcalServing >= 500) tags.add('mass_gain');
+  return [...tags].sort();
+}
+
+export function buildNutritionSql() {
+  const lines = [
+    '-- Сгенерировано scripts/generate-catalog.mjs из migrations/seed. Не редактировать вручную.',
+    '-- Базовые продукты (на 100 г, справочные значения) и стартовая книга рецептов.',
+    '',
+    'ALTER TABLE products ADD COLUMN name_en TEXT;',
+    'ALTER TABLE products ADD COLUMN category TEXT;',
+    'ALTER TABLE products ADD COLUMN serving_label TEXT;',
+    '-- Нижний регистр (ё → е) названия, бренда и английского названия: LIKE в SQLite не умеет кириллицу без учёта регистра.',
+    "ALTER TABLE products ADD COLUMN name_search TEXT NOT NULL DEFAULT '';",
+    'CREATE INDEX products_category_idx ON products (category) WHERE deleted_at IS NULL;',
+    '',
+  ];
+  const byId = new Map();
+  for (const p of PRODUCTS) {
+    const [slug, ru, en, category, ...rest] = p;
+    if (byId.has(slug)) throw new Error(`Duplicate product ${slug}`);
+    if (!(category in PRODUCT_CATEGORIES)) throw new Error(`Unknown category ${category}`);
+    const extra = rest[8] ?? {};
+    for (const a of extra.allergens ?? [])
+      if (!(a in ALLERGENS)) throw new Error(`Unknown allergen ${a} in ${slug}`);
+    byId.set(slug, p);
+    const id = `p_${slug}`;
+    lines.push(
+      `INSERT INTO products (id, name, brand, source, source_ref, source_license, base_unit, serving_size, package_size, density_g_per_ml, ingredients_text, allergens_json, image_url, moderation_status, fetched_at, created_at, updated_at, name_en, category, serving_label, name_search) VALUES (` +
+        [
+          q(id),
+          q(ru),
+          'NULL',
+          q('catalog'),
+          'NULL',
+          'NULL',
+          q('g'),
+          q(extra.serving ?? null),
+          'NULL',
+          q(extra.density ?? null),
+          'NULL',
+          json(extra.allergens ?? []),
+          'NULL',
+          q('approved'),
+          'NULL',
+          q(TS),
+          q(TS),
+          q(en),
+          q(category),
+          q(extra.servingLabel ?? null),
+          q(searchKey(ru, en)),
+        ].join(', ') +
+        ');',
+    );
+    lines.push(
+      `INSERT INTO product_nutrition (product_id, ${NUTRIENT_COLUMNS.join(', ')}) VALUES (${q(id)}, ${rest
+        .slice(0, 8)
+        .map(q)
+        .join(', ')});`,
+    );
+  }
+  lines.push('');
+  const keys = new Set();
+  for (const r of RECIPES) {
+    if (keys.has(r.key)) throw new Error(`Duplicate recipe ${r.key}`);
+    keys.add(r.key);
+    for (const [slug] of r.ingredients)
+      if (!byId.has(slug)) throw new Error(`Unknown product ${slug} in recipe ${r.key}`);
+    const id = `rcp_${r.key}`;
+    const allergens = [
+      ...new Set(r.ingredients.flatMap(([slug]) => byId.get(slug)[12]?.allergens ?? [])),
+    ].sort();
+    lines.push(
+      `INSERT INTO recipes (id, user_id, title_ru, title_en, description, prep_time_min, difficulty, servings, cooked_yield_g, steps_json, substitutions_json, tags_json, allergens_json, image_media_id, status, version, created_at, updated_at) VALUES (` +
+        [
+          q(id),
+          'NULL',
+          q(r.title),
+          'NULL',
+          q(r.description),
+          r.time,
+          q(r.difficulty),
+          r.servings,
+          q(r.yield),
+          json(r.steps),
+          json(r.substitutions),
+          json(computedRecipeTags(r, byId)),
+          json(allergens),
+          'NULL',
+          q('published'),
+          1,
+          q(TS),
+          q(TS),
+        ].join(', ') +
+        ');',
+    );
+    r.ingredients.forEach(([slug, grams, optional], i) => {
+      lines.push(
+        `INSERT INTO recipe_ingredients (id, recipe_id, product_id, name, grams, sort_order, optional) VALUES (${q(`${id}_i${i}`)}, ${q(id)}, ${q(`p_${slug}`)}, ${q(byId.get(slug)[1])}, ${grams}, ${i}, ${optional ? 1 : 0});`,
+      );
+    });
+  }
+  return lines.join('\n') + '\n';
+}
+
+const OUTPUTS = [
+  {
+    file: 'migrations/d1/0008_exercise_catalog.sql',
+    build: buildTrainingSql,
+    summary: `${EXERCISES.length} exercises, ${PROGRAMS.length} programs`,
+  },
+  {
+    file: 'migrations/d1/0009_nutrition_catalog.sql',
+    build: buildNutritionSql,
+    summary: `${PRODUCTS.length} products, ${RECIPES.length} recipes`,
+  },
+];
+
+const check = process.argv.includes('--check');
+let failed = false;
+for (const out of OUTPUTS) {
+  const path = join(root, out.file);
+  const sql = out.build();
+  if (check) {
+    let current = '';
+    try {
+      current = readFileSync(path, 'utf8');
+    } catch {
+      // нет файла
+    }
+    if (current !== sql) {
+      console.error(`✗ ${out.file} устарел: запусти node scripts/generate-catalog.mjs`);
+      failed = true;
+    } else console.log(`catalog: ${out.summary} — up to date`);
+  } else {
+    writeFileSync(path, sql);
+    console.log(`catalog: ${out.summary} -> ${out.file}`);
+  }
+}
+if (failed) process.exit(1);

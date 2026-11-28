@@ -1,4 +1,4 @@
-import type { FoodUnit, Nutrients } from '@volt/types';
+import type { FoodUnit, Nutrients, NutrientsFull } from '@volt/types';
 import { round } from './energy';
 
 type NutrientKey = keyof Nutrients;
@@ -133,4 +133,115 @@ export function isEnergyConsistent(n: Nutrients, tolerance = 0.2): boolean | nul
   const computed = energyFromMacros(n.proteinG, n.fatG, n.carbsG);
   const diff = Math.abs(computed - n.calories);
   return diff <= Math.max(20, n.calories * tolerance);
+}
+
+const FULL_EMPTY: NutrientsFull = {
+  calories: null,
+  proteinG: null,
+  fatG: null,
+  carbsG: null,
+  fiberG: null,
+  sugarG: null,
+  saltG: null,
+  saturatedFatG: null,
+};
+
+function toFull(n: Nutrients): NutrientsFull {
+  return {
+    calories: n.calories,
+    proteinG: n.proteinG,
+    fatG: n.fatG,
+    carbsG: n.carbsG,
+    fiberG: n.fiberG ?? null,
+    sugarG: n.sugarG ?? null,
+    saltG: n.saltG ?? null,
+    saturatedFatG: n.saturatedFatG ?? null,
+  };
+}
+
+export interface ProductAmountSource {
+  per100: NutrientsFull;
+  baseUnit: 'g' | 'ml';
+  servingSize?: number | null;
+  densityGPerMl?: number | null;
+}
+
+/**
+ * Пищевая ценность записи дневника: количество в г/мл/порциях → база продукта → значения.
+ * Бросает UnitConversionError, если перевод невозможен (нет размера порции или плотности).
+ */
+export function nutrientsForAmount(
+  product: ProductAmountSource,
+  amount: number,
+  unit: FoodUnit,
+): { baseAmount: number; nutrients: NutrientsFull } {
+  const baseAmount = toBaseAmount(
+    {
+      amount,
+      unit,
+      servingSize: product.servingSize ?? null,
+      densityGPerMl: product.densityGPerMl ?? null,
+    },
+    product.baseUnit,
+  );
+  return { baseAmount, nutrients: toFull(scaleNutrientsPer100(product.per100, baseAmount)) };
+}
+
+export interface RecipeNutritionInput {
+  servings: number;
+  cookedYieldG: number | null;
+  ingredients: readonly { productId: string | null; grams: number; optional?: boolean }[];
+}
+
+export interface RecipeNutrition {
+  /** Масса готового блюда (указанный выход или сумма масс ингредиентов). */
+  yieldG: number;
+  servingG: number;
+  per100g: NutrientsFull;
+  perServing: NutrientsFull;
+  total: NutrientsFull;
+  /** Ингредиенты, для которых нет данных о продукте: значения неполные. */
+  missingProductIds: string[];
+}
+
+/** Пищевая ценность рецепта на 100 г, на порцию и всего — из ингредиентов и выхода. */
+export function recipeNutrition(
+  recipe: RecipeNutritionInput,
+  products: ReadonlyMap<string, { per100: NutrientsFull }>,
+  options: { includeOptional?: boolean } = {},
+): RecipeNutrition {
+  const used = recipe.ingredients.filter((i) => options.includeOptional || !i.optional);
+  const missing: string[] = [];
+  const parts: Nutrients[] = [];
+  for (const i of used) {
+    const p = i.productId ? products.get(i.productId) : undefined;
+    if (!p) {
+      missing.push(i.productId ?? '');
+      parts.push(FULL_EMPTY);
+      continue;
+    }
+    parts.push(scaleNutrientsPer100(p.per100, i.grams));
+  }
+  const { total, partial } = sumNutrients(parts);
+  const totalFull = toFull(total);
+  // Частичная сумма по нутриенту (у части ингредиентов значение неизвестно) — неизвестна целиком.
+  for (const key of Object.keys(partial) as (keyof NutrientsFull)[]) totalFull[key] = null;
+  const rawMass = used.reduce((s, i) => s + i.grams, 0);
+  const yieldG = recipe.cookedYieldG && recipe.cookedYieldG > 0 ? recipe.cookedYieldG : rawMass;
+  const servings = Math.max(1, recipe.servings);
+  // На 100 г — с точностью 0,01, чтобы порция, посчитанная от 100 г, совпадала с perServing.
+  const per100g: NutrientsFull = { ...FULL_EMPTY };
+  if (yieldG > 0)
+    for (const key of Object.keys(per100g) as (keyof NutrientsFull)[]) {
+      const v = totalFull[key];
+      per100g[key] = v === null ? null : Math.round(((v * 100) / yieldG) * 100) / 100;
+    }
+  return {
+    yieldG,
+    servingG: round(yieldG / servings, 0),
+    per100g,
+    perServing: toFull(scaleNutrientsPer100(totalFull, 100 / servings)),
+    total: totalFull,
+    missingProductIds: missing,
+  };
 }

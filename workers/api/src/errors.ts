@@ -14,6 +14,9 @@ export type ErrorCode =
   | 'RATE_LIMITED'
   | 'PAYLOAD_TOO_LARGE'
   | 'GOOGLE_NOT_CONFIGURED'
+  | 'INVALID_BARCODE'
+  | 'PRODUCT_NOT_FOUND'
+  | 'UPSTREAM_UNAVAILABLE'
   | 'INTERNAL_ERROR';
 
 const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
@@ -30,6 +33,9 @@ const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   RATE_LIMITED: 'Слишком много запросов, попробуй позже',
   PAYLOAD_TOO_LARGE: 'Слишком большой запрос',
   GOOGLE_NOT_CONFIGURED: 'Вход через Google не настроен на сервере',
+  INVALID_BARCODE: 'Некорректный штрихкод: проверь цифры и контрольную сумму',
+  PRODUCT_NOT_FOUND: 'Товар не найден в базе — его можно добавить вручную',
+  UPSTREAM_UNAVAILABLE: 'Внешняя база продуктов временно недоступна',
   INTERNAL_ERROR: 'Внутренняя ошибка сервера',
 };
 
@@ -47,10 +53,13 @@ const STATUS: Record<ErrorCode, ContentfulStatusCode> = {
   PAYLOAD_TOO_LARGE: 413,
   RATE_LIMITED: 429,
   GOOGLE_NOT_CONFIGURED: 503,
+  INVALID_BARCODE: 400,
+  PRODUCT_NOT_FOUND: 404,
+  UPSTREAM_UNAVAILABLE: 503,
   INTERNAL_ERROR: 500,
 };
 
-const RETRYABLE = new Set<ErrorCode>(['RATE_LIMITED', 'INTERNAL_ERROR']);
+const RETRYABLE = new Set<ErrorCode>(['RATE_LIMITED', 'INTERNAL_ERROR', 'UPSTREAM_UNAVAILABLE']);
 
 export class ApiError extends Error {
   readonly status: ContentfulStatusCode;

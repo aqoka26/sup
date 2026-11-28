@@ -4,6 +4,7 @@
 import { z } from 'zod';
 import {
   ACTIVITY_LEVELS,
+  ALLERGEN_CODES,
   BMR_SEX_VALUES,
   EXPERIENCE_LEVELS,
   GOAL_TYPES,
@@ -184,6 +185,51 @@ export type BodyMeasurementData = z.infer<typeof bodyMeasurementDataSchema>;
 
 const nutrientValue = z.number().min(0).max(100000).nullable();
 
+/** Контрольная цифра GTIN (GS1, mod 10) — для проверки GTIN-14 без зависимости от calculations. */
+function isValidGtin14(code: string): boolean {
+  if (!/^\d{14}$/.test(code)) return false;
+  let sum = 0;
+  for (let i = 0; i < 13; i++) sum += Number(code[i]) * (i % 2 === 0 ? 3 : 1);
+  return (10 - (sum % 10)) % 10 === Number(code[13]);
+}
+
+const per100 = (max: number) => z.number().min(0).max(max).nullable();
+
+/** Пищевая ценность на 100 г / 100 мл. null — неизвестно (не ноль). */
+export const nutrientsPer100Schema = z
+  .object({
+    calories: per100(950),
+    proteinG: per100(100),
+    fatG: per100(100),
+    carbsG: per100(100),
+    fiberG: per100(100),
+    sugarG: per100(100),
+    saltG: per100(100),
+    saturatedFatG: per100(100),
+  })
+  .refine((n) => (n.proteinG ?? 0) + (n.fatG ?? 0) + (n.carbsG ?? 0) <= 105, {
+    message: 'MACROS_EXCEED_100G',
+  })
+  .refine((n) => n.sugarG === null || n.carbsG === null || n.sugarG <= n.carbsG + 0.5, {
+    message: 'SUGAR_EXCEEDS_CARBS',
+  })
+  .refine((n) => n.saturatedFatG === null || n.fatG === null || n.saturatedFatG <= n.fatG + 0.5, {
+    message: 'SATURATED_EXCEEDS_FAT',
+  });
+
+export const userProductDataSchema = z.object({
+  name: shortText(160).min(1),
+  brand: shortText(120).nullable(),
+  gtin14: z.string().refine(isValidGtin14, 'GTIN_INVALID').nullable(),
+  baseUnit: z.enum(['g', 'ml']),
+  servingSize: z.number().positive().max(5000).nullable(),
+  densityGPerMl: z.number().min(0.2).max(3).nullable(),
+  nutrition: nutrientsPer100Schema,
+  allergens: z.array(z.enum(ALLERGEN_CODES)).max(ALLERGEN_CODES.length),
+  source: z.enum(['user_input', 'label_ocr']),
+});
+export type UserProductData = z.infer<typeof userProductDataSchema>;
+
 export const foodEntryDataSchema = z.object({
   localDate,
   mealTypeId: z.string().min(1).max(64),
@@ -285,6 +331,7 @@ export const syncEntityDataSchemas = {
   user_goals: goalDataSchema,
   water_entries: waterEntryDataSchema,
   body_measurements: bodyMeasurementDataSchema,
+  user_products: userProductDataSchema,
   food_entries: foodEntryDataSchema,
   workout_sessions: workoutSessionDataSchema,
   workout_session_exercises: workoutSessionExerciseDataSchema,

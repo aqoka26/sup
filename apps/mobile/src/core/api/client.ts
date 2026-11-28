@@ -41,6 +41,8 @@ export type AuthMode = 'none' | 'required' | 'optional';
 
 export interface RequestOptions {
   body?: unknown;
+  /** Двоичное тело (например, фото) вместо JSON. */
+  rawBody?: { bytes: Uint8Array<ArrayBuffer>; contentType: string };
   query?: Record<string, string | number>;
   auth?: AuthMode;
   signal?: AbortSignal;
@@ -78,6 +80,24 @@ export class ApiClient {
   }
 
   async request<T>(method: string, path: string, opts: RequestOptions = {}): Promise<T> {
+    return this.parse<T>(await this.authorized(method, path, opts));
+  }
+
+  /** Загрузка двоичного ответа (файл). Ошибки сервера разбираются как обычно. */
+  async getBytes(
+    path: string,
+    opts: Omit<RequestOptions, 'body' | 'rawBody'> = {},
+  ): Promise<Uint8Array<ArrayBuffer>> {
+    const res = await this.authorized('GET', path, opts);
+    if (!res.ok) return this.parse<never>(res);
+    try {
+      return new Uint8Array(await res.arrayBuffer());
+    } catch (err) {
+      throw new NetworkError(err instanceof Error ? err.message : 'NETWORK_ERROR');
+    }
+  }
+
+  private async authorized(method: string, path: string, opts: RequestOptions): Promise<Response> {
     const auth = opts.auth ?? 'required';
     let token: string | null = null;
     if (auth !== 'none') {
@@ -90,7 +110,7 @@ export class ApiClient {
       if (!fresh) throw new SessionExpiredError();
       res = await this.send(method, path, opts, fresh);
     }
-    return this.parse<T>(res);
+    return res;
   }
 
   private async send(
@@ -106,7 +126,8 @@ export class ApiClient {
           .join('&')
       : '';
     const headers: Record<string, string> = { Accept: 'application/json', ...(opts.headers ?? {}) };
-    if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
+    if (opts.rawBody) headers['Content-Type'] = opts.rawBody.contentType;
+    else if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
     if (token) headers.Authorization = `Bearer ${token}`;
 
     const controller = new AbortController();
@@ -117,7 +138,11 @@ export class ApiClient {
       return await this.fetchImpl(`${this.baseUrl}${path}${query}`, {
         method,
         headers,
-        body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+        body: opts.rawBody
+          ? opts.rawBody.bytes
+          : opts.body === undefined
+            ? undefined
+            : JSON.stringify(opts.body),
         signal: controller.signal,
       });
     } catch (err) {

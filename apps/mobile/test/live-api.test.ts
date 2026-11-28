@@ -15,6 +15,22 @@ import { SyncEngine } from '../src/core/sync/engine';
 import { LocalStore } from '../src/core/sync/store';
 import { apiSyncTransport } from '../src/core/sync/transport';
 import { openNodeDatabase } from './node-db';
+import { listMeasurementsSince, saveMeasurement } from '../src/core/progress/measurements';
+import {
+  deleteAllPhotos,
+  downloadPhoto,
+  enablePhotoCloud,
+  listPhotos,
+  addPhoto,
+  syncPhotos,
+  type PhotoFileStore,
+} from '../src/core/progress/photos';
+import {
+  getRecovery,
+  listSupplements,
+  logSupplement,
+  saveRecovery,
+} from '../src/core/progress/recovery';
 import { lookupScannedCode, saveUserProduct } from '../src/core/nutrition/barcode';
 import { getFoodItem, refreshNutritionCatalog } from '../src/core/nutrition/catalog';
 import { listDayEntries, logFood, totalsOf } from '../src/core/nutrition/diary';
@@ -278,6 +294,103 @@ describe.skipIf(!API_URL)('live API', () => {
       expect(remote).toHaveLength(offItem ? 4 : 3);
       expect(totalsOf(remote).total.calories).toBe(local.total.calories);
       expect(remote.find((e) => e.userProductId === pid)).toMatchObject({ calories: 200 });
+    } finally {
+      await a.api.post('/account/delete', { confirm: 'DELETE' }).catch(() => undefined);
+    }
+  }, 90_000);
+
+  it('progress: measurements, recovery, supplements and opt-in body photos sync to another device', async () => {
+    const files = (): PhotoFileStore & { map: Map<string, Uint8Array<ArrayBuffer>> } => {
+      const map = new Map<string, Uint8Array<ArrayBuffer>>();
+      return {
+        map,
+        async importFile(_src, id) {
+          // Минимальный JPEG-заголовок + данные: сервер проверяет сигнатуру файла.
+          const b = new Uint8Array(2048);
+          b.set([0xff, 0xd8, 0xff, 0xe0]);
+          b[100] = 42;
+          map.set(`mem://${id}`, b);
+          return { uri: `mem://${id}`, size: b.byteLength };
+        },
+        async write(id, bytes) {
+          map.set(`mem://${id}`, new Uint8Array(bytes));
+          return { uri: `mem://${id}`, size: bytes.byteLength };
+        },
+        async read(uri) {
+          return map.get(uri)!;
+        },
+        async remove(uri) {
+          map.delete(uri);
+        },
+      };
+    };
+    const a = await device();
+    await a.session.signInGuest();
+    try {
+      await a.engine.sync();
+      const profile = (await getProfile(a.db))!;
+      await saveMeasurement(
+        a.actions,
+        {
+          measuredAt: new Date(),
+          note: 'e2e',
+          values: [
+            { metric: 'weight', side: 'none', value: 77.7, unit: 'kg' },
+            { metric: 'biceps', side: 'left', value: 35.5, unit: 'cm' },
+            {
+              metric: 'body_fat_percent',
+              side: 'none',
+              value: 17,
+              unit: 'percent',
+              method: 'calipers',
+            },
+          ],
+        },
+        profile.id,
+      );
+      const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Moscow' }).format(
+        new Date(),
+      );
+      await saveRecovery(a.actions, today, {
+        sleepMinutes: 455,
+        steps: 7777,
+        sleepQuality: 4,
+        dataSources: ['manual'],
+      });
+      await logSupplement(a.actions, 'Креатин', '5 г');
+      const fa = files();
+      await enablePhotoCloud(a.db);
+      const photo = await addPhoto(a.db, fa, randomUUID, {
+        sourceUri: 'cam://e2e',
+        pose: 'front',
+        takenAt: new Date(),
+        timeZone: 'Europe/Moscow',
+        weightKg: 77.7,
+      });
+      expect((await syncPhotos(a.db, fa, a.api)).uploaded).toBe(1);
+      await a.engine.sync();
+      expect(await a.engine.status()).toMatchObject({ pending: 0, failed: 0, conflicts: 0 });
+
+      const email = `e2e-${randomUUID()}@example.com`;
+      const password = `pw-${randomUUID()}`;
+      await a.session.registerWithEmail({ email, password });
+      const b = await device();
+      await b.session.loginWithEmail({ email, password });
+      await b.engine.sync();
+      const ms = await listMeasurementsSince(b.db, null);
+      expect(ms.find((m) => m.note === 'e2e')?.values).toHaveLength(3);
+      expect((await getProfile(b.db))!.currentWeightKg).toBe(77.7);
+      expect(await getRecovery(b.db, today)).toMatchObject({ sleepMinutes: 455, steps: 7777 });
+      expect((await listSupplements(b.db)).map((x) => x.name)).toEqual(['Креатин']);
+
+      const fb = files();
+      await enablePhotoCloud(b.db);
+      expect((await syncPhotos(b.db, fb, b.api)).discovered).toBe(1);
+      const got = (await downloadPhoto(b.db, fb, b.api, photo.id))!;
+      expect(fb.map.get(got.fileUri!)).toEqual(fa.map.get(photo.fileUri!));
+      expect(await deleteAllPhotos(b.db, fb, b.api)).toBe(1);
+      expect((await b.api.get<{ photos: unknown[] }>('/media/body-photos')).photos).toEqual([]);
+      expect(await listPhotos(b.db)).toEqual([]);
     } finally {
       await a.api.post('/account/delete', { confirm: 'DELETE' }).catch(() => undefined);
     }

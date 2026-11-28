@@ -173,6 +173,18 @@ export default function Home() {
             label="Тренировки"
             onPress={() => router.push('/(tabs)/workouts')}
           />
+          <Button
+            compact
+            kind="secondary"
+            label="Самочувствие и сон"
+            onPress={() => router.push('/recovery')}
+          />
+          <Button
+            compact
+            kind="secondary"
+            label="Замеры"
+            onPress={() => router.push('/progress/measure')}
+          />
         </Row>
       </Card>
     </Screen>

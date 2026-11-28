@@ -5,6 +5,7 @@ import type { AppEnv } from './env';
 import { ApiError, errorBody } from './errors';
 import { authRoutes } from './routes/auth';
 import { catalogRoutes } from './routes/catalog';
+import { mediaRoutes } from './routes/media';
 import { meRoutes } from './routes/me';
 import { productRoutes } from './routes/products';
 
@@ -40,6 +41,7 @@ export function createApp() {
     .route('/auth', authRoutes)
     .route('/catalog', catalogRoutes)
     .route('/products', productRoutes)
+    .route('/media', mediaRoutes)
     .route('/', meRoutes);
 
   app.route('/api/v1', v1);

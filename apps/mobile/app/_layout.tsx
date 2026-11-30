@@ -47,6 +47,7 @@ function Navigator() {
       <Stack.Screen name="food/item" options={{ title: 'Продукт' }} />
       <Stack.Screen name="food/entry/[id]" options={{ title: 'Запись дневника' }} />
       <Stack.Screen name="food/scan" options={{ title: 'Сканер' }} />
+      <Stack.Screen name="food/photo" options={{ title: 'Фото еды' }} />
       <Stack.Screen
         name="food/quick"
         options={{ presentation: 'modal', title: 'Быстрое добавление' }}
@@ -68,6 +69,8 @@ function Navigator() {
       <Stack.Screen name="achievements" options={{ title: 'Достижения' }} />
       <Stack.Screen name="settings/notifications" options={{ title: 'Напоминания' }} />
       <Stack.Screen name="recovery" options={{ title: 'Восстановление' }} />
+      <Stack.Screen name="coach/[id]" options={{ title: 'Диалог' }} />
+      <Stack.Screen name="coach/memory" options={{ title: 'Память и согласия' }} />
     </Stack>
   );
 }

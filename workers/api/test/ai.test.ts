@@ -458,3 +458,112 @@ describe('AI coach API', () => {
     ).toBe(404);
   });
 });
+
+describe('food photo recognition', () => {
+  const label = {
+    items: [
+      {
+        name: 'Йогурт греческий 2%',
+        brand: null,
+        source: 'label_ocr',
+        nutrition_basis: 'per_100g',
+        portion_grams: null,
+        nutrition: null,
+        nutrition_per_100g: { calories: 66, protein: 8.5, fats: 2, carbs: 3.5 },
+        calorie_range: { min: 80, max: 60 },
+        ingredients: ['молоко', 'закваска'],
+        allergens: ['молоко'],
+        allergens_verified: true,
+        confidence: 'high',
+        is_estimate: false,
+        requires_confirmation: false,
+        warnings: [],
+        clarifying_questions: [],
+      },
+    ],
+    unrecognized_reason: null,
+  };
+  const image = new Uint8Array(2048).fill(7);
+
+  async function post(token: string, mode: string, body: BodyInit, type = 'image/jpeg') {
+    const worker = (exports as unknown as { default: Fetcher }).default;
+    const res = await worker.fetch(
+      new Request(`${API}/ai/vision/food?mode=${mode}`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': type,
+          'CF-Connecting-IP': '203.0.113.200',
+        },
+        body,
+      }),
+    );
+    return {
+      status: res.status,
+      json: (await res.json()) as Record<string, unknown> & { error?: { code: string } },
+    };
+  }
+
+  it('sends the image inline with a response schema and normalizes the result', async () => {
+    const u = await readyUser();
+    const requests = fakeGemini(() =>
+      Response.json({
+        candidates: [
+          {
+            content: { role: 'model', parts: [{ text: JSON.stringify(label) }] },
+            finishReason: 'STOP',
+          },
+        ],
+        usageMetadata: { promptTokenCount: 600, candidatesTokenCount: 200 },
+      }),
+    );
+    const r = await post(u.accessToken, 'label', image);
+    expect(r.status).toBe(200);
+    const item = (r.json.items as Record<string, unknown>[])[0]!;
+    expect(item).toMatchObject({
+      name: 'Йогурт греческий 2%',
+      nutrition_per_100g: { calories: 66, protein: 8.5 },
+      calorie_range: { min: 60, max: 80 },
+      allergens_verified: false,
+      requires_confirmation: true,
+    });
+    const body = requests[0]!.body as {
+      contents: { parts: Record<string, { mimeType?: string; data?: string }>[] }[];
+      generationConfig: { responseMimeType: string; responseSchema: unknown };
+    };
+    expect(requests[0]!.url).toContain(':generateContent');
+    expect(body.contents[0]!.parts[0]!.inlineData).toMatchObject({ mimeType: 'image/jpeg' });
+    expect(body.generationConfig.responseMimeType).toBe('application/json');
+    const used = await DB.prepare(`SELECT feature, status FROM ai_usage WHERE user_id = ?`)
+      .bind(u.user.id)
+      .first();
+    expect(used).toEqual({ feature: 'label_photo', status: 'committed' });
+  });
+
+  it('rejects non-images, invalid model output and enforces the photo limit', async () => {
+    const u = await readyUser();
+    expect((await post(u.accessToken, 'plate', 'hello', 'text/plain')).status).toBe(400);
+    fakeGemini(() =>
+      Response.json({
+        candidates: [{ content: { role: 'model', parts: [{ text: '{"items":[{"name":1}]}' }] } }],
+      }),
+    );
+    const bad = await post(u.accessToken, 'plate', image);
+    expect(bad.status).toBe(503);
+    expect(bad.json.error!.code).toBe('AI_UNAVAILABLE');
+    // Неудачный разбор не списывается с лимита.
+    expect(
+      await DB.prepare(`SELECT status FROM ai_usage WHERE user_id = ?`).bind(u.user.id).first(),
+    ).toEqual({
+      status: 'released',
+    });
+
+    await DB.prepare(
+      `INSERT INTO ai_usage_limits (user_id, daily_photo_analyses, updated_at) VALUES (?, 0, ?)`,
+    )
+      .bind(u.user.id, new Date().toISOString())
+      .run();
+    const limited = await post(u.accessToken, 'plate', image);
+    expect(limited.status).toBe(429);
+  });
+});

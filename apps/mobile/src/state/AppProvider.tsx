@@ -1,5 +1,6 @@
 import { toLocalDate } from '@volt/calculations';
 import * as Crypto from 'expo-crypto';
+import { fetch as expoFetch } from 'expo/fetch';
 import * as Network from 'expo-network';
 import {
   createContext,
@@ -78,7 +79,11 @@ const newId = () => Crypto.randomUUID();
 const SYNC_DEBOUNCE_MS = 1500;
 const SYNC_INTERVAL_MS = 5 * 60_000;
 
-const api = new ApiClient({ baseUrl: API_URL });
+const api = new ApiClient({
+  baseUrl: API_URL,
+  // Потоковые ответы ИИ-тренера: expo/fetch отдаёт тело по частям (ReadableStream).
+  streamFetch: expoFetch as unknown as typeof fetch,
+});
 const session = new SessionManager(api, secureStore, {
   platform: Platform.OS === 'ios' ? 'ios' : Platform.OS === 'web' ? 'web' : 'android',
   deviceName: `${Platform.OS} ${String(Platform.Version)}`,

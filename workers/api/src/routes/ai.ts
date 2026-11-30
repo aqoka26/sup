@@ -8,6 +8,7 @@ import { historyContents, runCoachTurn, type ChatEvent, type StoredMessage } fro
 import { buildCoachContext } from '../ai/context';
 import { DEFAULT_MODELS, FALLBACK_CHAT_MODELS, GeminiClient, GeminiError } from '../ai/gemini';
 import type { ProposalRef } from '../ai/tools';
+import { analyzeFoodImage, MAX_VISION_BYTES, VISION_MIME, type VisionMode } from '../ai/vision';
 import type { AppEnv } from '../env';
 import { ApiError } from '../errors';
 import { requireAuth, requireRegistered } from '../middleware/auth';
@@ -215,6 +216,24 @@ async function streamReply(c: Context<AppEnv>, conversationId: string, userMessa
       ]);
     }
   });
+}
+
+/** Ошибка Gemini → понятная пользователю ошибка API (подробности — только в журнале). */
+function toApiError(err: unknown, debug = false): ApiError {
+  if (err instanceof ApiError) return err;
+  if (err instanceof GeminiError) {
+    console.error('gemini', err.status, err.detail);
+    const details = debug ? { debug: `${err.status} ${err.detail.slice(0, 300)}` } : undefined;
+    return err.status === 429 || err.status === 503
+      ? new ApiError('AI_UNAVAILABLE', 'ИИ перегружен, попробуй через минуту', details)
+      : new ApiError('AI_UNAVAILABLE', undefined, details);
+  }
+  console.error('ai', err);
+  return new ApiError(
+    'AI_UNAVAILABLE',
+    undefined,
+    debug ? { debug: String(err).slice(0, 300) } : undefined,
+  );
 }
 
 const decisionSchema = z.object({
@@ -433,6 +452,55 @@ export const aiRoutes = new Hono<AppEnv>()
       .bind(conv.id, lastUser.id)
       .run();
     return streamReply(c, conv.id, lastUser.id);
+  })
+
+  // ── Фото еды и этикеток ───────────────────────────────────────────────────
+  /**
+   * Распознавание фото (тело — само изображение). Фото не сохраняется: только передаётся модели.
+   * Результат — оценка для редактирования в приложении, в дневник он сам не записывается.
+   */
+  .post('/vision/food', rateLimit('ai-vision', 10, 60, byUser), async (c) => {
+    const q = parseQuery(
+      c,
+      z.object({ mode: z.enum(['plate', 'label']), note: z.string().trim().max(300).optional() }),
+    );
+    const mime = (c.req.header('Content-Type') ?? '').split(';')[0]!.trim().toLowerCase();
+    if (!VISION_MIME.has(mime))
+      throw new ApiError('VALIDATION_ERROR', 'Нужно фото JPEG, PNG или WebP');
+    if (Number(c.req.header('Content-Length') ?? '0') > MAX_VISION_BYTES)
+      throw new ApiError('PAYLOAD_TOO_LARGE');
+    const image = new Uint8Array(await c.req.arrayBuffer());
+    if (image.byteLength > MAX_VISION_BYTES) throw new ApiError('PAYLOAD_TOO_LARGE');
+    if (image.byteLength < 100) throw new ApiError('VALIDATION_ERROR', 'Пустое изображение');
+
+    const db = c.env.DB;
+    const userId = c.get('user').id;
+    if (!(await aiConsents(db, userId)).ai_processing) throw new ApiError('AI_CONSENT_REQUIRED');
+    const client = GeminiClient.fromEnv(c.env);
+    const choice = await modelFor(db, 'vision', c.env.GEMINI_MODEL_VISION, DEFAULT_MODELS.vision);
+    const mode = q.mode as VisionMode;
+    const reservation = await reserveUsage(
+      db,
+      userId,
+      mode === 'label' ? 'label_photo' : 'food_photo',
+      choice,
+      new Date(),
+    );
+    try {
+      const out = await analyzeFoodImage({
+        client,
+        models: [...new Set([choice.model, ...FALLBACK_CHAT_MODELS])],
+        image,
+        mimeType: mime,
+        mode,
+        note: q.note ?? null,
+      });
+      await commitUsage(db, reservation, out.usage, choice, new Date());
+      return c.json(out.result);
+    } catch (err) {
+      await releaseUsage(db, reservation, new Date());
+      throw toApiError(err, c.env.APP_ENV === 'development');
+    }
   })
 
   // ── Предложения ИИ ─────────────────────────────────────────────────────────

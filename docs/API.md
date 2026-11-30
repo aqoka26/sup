@@ -28,6 +28,10 @@
 | PAYLOAD_TOO_LARGE                                  | 413  | JSON > 512 КБ                                              |
 | RATE_LIMITED                                       | 429  | с заголовком `Retry-After`, `retryable: true`              |
 | GOOGLE_NOT_CONFIGURED                              | 503  | не задан `GOOGLE_CLIENT_IDS`                               |
+| AI_UNAVAILABLE                                     | 503  | ИИ не настроен, Google не отвечает или ответ некорректен   |
+| AI_LIMIT_REACHED                                   | 429  | исчерпан дневной лимит запросов, фото или бюджета          |
+| AI_BLOCKED                                         | 422  | ответ заблокирован фильтром безопасности модели            |
+| AI_CONSENT_REQUIRED                                | 403  | нет согласия на обработку данных ИИ (или на память)        |
 
 ## Реализовано (этап 1)
 
@@ -124,6 +128,37 @@ Expo Push Service: cron раз в час проверяет день и час �
 | -------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `PUT`    | `/notifications/push-token` | `{ token: "ExponentPushToken[…]", platform, timezone, enabled: { [категория]: bool }, quietHours: { start, end } \| null, weeklyReport: { weekday 1–7, time } }`. 30/час |
 | `DELETE` | `/notifications/push-token` | `{ token }` — отключить push на устройстве (204)                                                                                                                         |
+
+## ИИ-тренер (этап 4)
+
+Все маршруты требуют входа; кроме `/ai/status` — зарегистрированный аккаунт (не гость). Ключ Gemini хранится только в
+секрете Worker. Модель: `GEMINI_MODEL_CHAT` / `GEMINI_MODEL_VISION`, иначе таблица `ai_model_configs`, иначе
+`gemini-flash-latest`; при перегрузке (429/503 после двух повторов) — `gemini-flash-lite-latest`. Каждый запрос к модели
+резервирует место в дневном лимите (`ai_usage`) одним атомарным запросом; ошибка до ответа модели лимит не тратит.
+
+| Метод    | Путь                                | Описание                                                                                                    |
+| -------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `GET`    | `/ai/status`                        | `{ available, reason, model, consents, usage: { used, limit }, quickPrompts }`                              |
+| `POST`   | `/ai/consents`                      | `{ type: ai_processing \| ai_memory \| health_data_ai, granted }` — запись в журнал согласий                |
+| `GET`    | `/ai/conversations`                 | список диалогов                                                                                             |
+| `POST`   | `/ai/conversations`                 | `{ title? }` → диалог (201)                                                                                 |
+| `PATCH`  | `/ai/conversations/:id`             | `{ title }`                                                                                                 |
+| `DELETE` | `/ai/conversations[/:id]`           | полное удаление (сообщения удаляются каскадом)                                                              |
+| `GET`    | `/ai/conversations/:id/messages`    | сообщения с предложениями и их статусами                                                                    |
+| `POST`   | `/ai/conversations/:id/messages`    | `{ text ≤ 4000 }` → `text/event-stream`: `meta`, `delta`, `tool`, `proposal`, `done` \| `error`. 20/мин     |
+| `POST`   | `/ai/conversations/:id/regenerate`  | заново ответить на последнее сообщение (поток, как выше)                                                    |
+| `GET`    | `/ai/proposals?status=`             | предложения ИИ                                                                                              |
+| `POST`   | `/ai/proposals/:id/decision`        | `{ decision: accepted \| rejected, resultRef? }`; память применяется сервером, питание и цель — приложением |
+| `GET`    | `/ai/memory`                        | факты персональной памяти                                                                                   |
+| `POST`   | `/ai/memory`                        | `{ category, content ≤ 500 }`                                                                               |
+| `PATCH`  | `/ai/memory/:id`                    | `{ content }`                                                                                               |
+| `DELETE` | `/ai/memory[/:id]`                  | физическое удаление                                                                                         |
+| `POST`   | `/ai/vision/food?mode=plate\|label` | тело — JPEG/PNG/WebP ≤ 4 МБ; ответ `{ items: FoodVisionItem[], unrecognized_reason }`. Фото не сохраняется  |
+
+Инструменты модели: `get_daily_nutrition`, `get_workout_history`, `get_body_measurements`, `get_recovery_summary`
+(только с согласием `health_data_ai`), `search_exercises`, `search_products`, `search_recipes`, `calculate_macros`,
+`calculate_training_volume`, `propose_food_entry`, `propose_goal_update`, `propose_memory_entry` (только с согласием
+`ai_memory`). Инструменты читают данные только текущего пользователя; `propose_*` ничего не меняют.
 
 ## Запланировано
 

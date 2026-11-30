@@ -17,6 +17,8 @@ export default defineConfig(async () => {
             AUTH_SECRET: 'test-only-secret-0123456789abcdef0123456789abcdef',
             GOOGLE_CLIENT_IDS: 'test-client-id.apps.googleusercontent.com',
             APP_ENV: 'test',
+            // Ненастоящий ключ: запросы к Gemini в тестах перехватываются подменой fetch.
+            GEMINI_API_KEY: 'test-gemini-key',
           },
         },
       }),

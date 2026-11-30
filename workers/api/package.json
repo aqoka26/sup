@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@volt/calculations": "workspace:*",
+    "@volt/prompts": "workspace:*",
     "@volt/types": "workspace:*",
     "@volt/validation": "workspace:*",
     "hono": "4.13.23",

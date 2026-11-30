@@ -413,3 +413,122 @@ export function parseSyncData(entity: (typeof SYNC_ENTITIES)[number], data: unkn
 }
 
 export { z };
+
+// ───────────────────────── ИИ: предложения изменений ─────────────────────────
+
+export const AI_MEMORY_CATEGORIES = [
+  'food_preference',
+  'favorite_exercise',
+  'disliked_exercise',
+  'limitation',
+  'training_preference',
+  'custom_goal',
+  'confirmed_fact',
+] as const;
+export type AiMemoryCategory = (typeof AI_MEMORY_CATEGORIES)[number];
+
+export const aiMemoryEntrySchema = z.object({
+  category: z.enum(AI_MEMORY_CATEGORIES),
+  content: shortText(500).min(1),
+});
+export type AiMemoryEntry = z.infer<typeof aiMemoryEntrySchema>;
+
+const optMacro = z.number().min(0).max(1000).nullable();
+
+/** Предложение записи в дневник питания. Применяется только после подтверждения пользователем. */
+export const aiFoodEntryProposalSchema = z.object({
+  localDate,
+  meal: z.enum(['breakfast', 'lunch', 'dinner', 'snack']),
+  name: shortText(160).min(1),
+  amount: z.number().positive().max(5000),
+  unit: z.enum(['g', 'ml', 'serving']),
+  calories: z.number().min(0).max(5000),
+  proteinG: optMacro,
+  fatG: optMacro,
+  carbsG: optMacro,
+  source: z.enum(['photo_estimate', 'label_ocr', 'user_input', 'database']),
+  isEstimate: z.boolean(),
+});
+export type AiFoodEntryProposal = z.infer<typeof aiFoodEntryProposalSchema>;
+
+/**
+ * Предложение новой дневной нормы. Бизнес-ограничения: не ниже 1200 ккал, энергия БЖУ
+ * совпадает с калориями в пределах 10 %, белок не выше 3,5 г на кг (проверяется на сервере).
+ */
+export const aiGoalUpdateProposalSchema = z
+  .object({
+    calories: z.number().int().min(1200).max(6000),
+    proteinG: z.number().int().min(20).max(400),
+    fatG: z.number().int().min(20).max(300),
+    carbsG: z.number().int().min(0).max(900),
+    waterMl: z.number().int().min(1000).max(6000).nullable(),
+    reason: shortText(500).min(1),
+  })
+  .refine(
+    (g) => {
+      const kcal = g.proteinG * 4 + g.fatG * 9 + g.carbsG * 4;
+      return Math.abs(kcal - g.calories) <= g.calories * 0.1;
+    },
+    { message: 'Калорийность БЖУ должна совпадать с нормой калорий (±10 %)' },
+  );
+export type AiGoalUpdateProposal = z.infer<typeof aiGoalUpdateProposalSchema>;
+
+export const AI_PROPOSAL_TYPES = ['food_entry', 'goal_update', 'memory_entry'] as const;
+export type AiProposalType = (typeof AI_PROPOSAL_TYPES)[number];
+
+// ───────────────────────── Анализ фото еды (FOOD_VISION) ─────────────────────────
+
+const visionNum = (max: number) => z.number().min(0).max(max).nullable();
+const visionRange = (max: number) =>
+  z.object({ min: z.number().min(0).max(max), max: z.number().min(0).max(max) }).nullable();
+const visionMacros = z.object({
+  calories: visionNum(10000),
+  protein: visionNum(1000),
+  fats: visionNum(1000),
+  carbs: visionNum(1000),
+});
+
+export const FOOD_VISION_CONFIDENCE = ['high', 'medium', 'low', 'insufficient'] as const;
+
+/**
+ * Результат распознавания одного блюда или продукта. Значения — оценка модели:
+ * null означает «не видно / неизвестно», а не ноль. Всё редактируется пользователем до сохранения.
+ */
+export const foodVisionItemSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  brand: z.string().trim().max(120).nullable(),
+  source: z.enum(['label_ocr', 'photo_estimate', 'menu', 'receipt', 'database', 'user_input']),
+  nutrition_basis: z.enum([
+    'per_100g',
+    'per_100ml',
+    'per_serving',
+    'per_package',
+    'estimated_portion',
+  ]),
+  portion_grams: z
+    .object({
+      estimated: z.number().min(0).max(5000).nullable(),
+      min: visionNum(5000),
+      max: visionNum(5000),
+    })
+    .nullable(),
+  nutrition: visionMacros.nullable(),
+  nutrition_per_100g: visionMacros.nullable(),
+  calorie_range: visionRange(10000),
+  ingredients: z.array(z.string().max(80)).max(30),
+  allergens: z.array(z.string().max(60)).max(20),
+  allergens_verified: z.boolean(),
+  confidence: z.enum(FOOD_VISION_CONFIDENCE),
+  is_estimate: z.boolean(),
+  requires_confirmation: z.boolean(),
+  warnings: z.array(z.string().max(200)).max(10),
+  clarifying_questions: z.array(z.string().max(200)).max(5),
+});
+export type FoodVisionItem = z.infer<typeof foodVisionItemSchema>;
+
+export const foodVisionResultSchema = z.object({
+  items: z.array(foodVisionItemSchema).max(10),
+  /** Почему распознать не удалось (не еда, нечитаемо и т. п.), если items пуст. */
+  unrecognized_reason: z.string().max(300).nullable(),
+});
+export type FoodVisionResult = z.infer<typeof foodVisionResultSchema>;

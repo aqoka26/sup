@@ -3,6 +3,7 @@ import { cors } from 'hono/cors';
 import { secureHeaders } from 'hono/secure-headers';
 import type { AppEnv } from './env';
 import { ApiError, errorBody } from './errors';
+import { aiRoutes } from './routes/ai';
 import { authRoutes } from './routes/auth';
 import { catalogRoutes } from './routes/catalog';
 import { mediaRoutes } from './routes/media';
@@ -44,6 +45,7 @@ export function createApp() {
     .route('/products', productRoutes)
     .route('/media', mediaRoutes)
     .route('/notifications', notificationRoutes)
+    .route('/ai', aiRoutes)
     .route('/', meRoutes);
 
   app.route('/api/v1', v1);

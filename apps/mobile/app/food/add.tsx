@@ -125,6 +125,12 @@ export default function AddFood() {
         <Button
           compact
           kind="secondary"
+          label="Фото (ИИ)"
+          onPress={() => router.push({ pathname: '/food/photo', params: { meal, date } })}
+        />
+        <Button
+          compact
+          kind="secondary"
           label="Быстро ккал"
           onPress={() => router.push({ pathname: '/food/quick', params: { meal, date } })}
         />

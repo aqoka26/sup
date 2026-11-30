@@ -52,18 +52,25 @@ export interface RequestOptions {
 export interface ApiClientOptions {
   baseUrl: string;
   fetch?: typeof fetch;
+  /**
+   * fetch с потоковым чтением тела (в приложении — expo/fetch). Нужен для ответов ИИ-тренера
+   * по SSE; встроенный fetch React Native отдаёт тело только целиком.
+   */
+  streamFetch?: typeof fetch;
   timeoutMs?: number;
 }
 
 export class ApiClient {
   private readonly baseUrl: string;
   private readonly fetchImpl: typeof fetch;
+  private readonly streamFetchImpl: typeof fetch;
   private readonly timeoutMs: number;
   private tokens: AccessTokenSource | null = null;
 
   constructor(opts: ApiClientOptions) {
     this.baseUrl = opts.baseUrl.replace(/\/+$/, '');
     this.fetchImpl = opts.fetch ?? ((input, init) => fetch(input, init));
+    this.streamFetchImpl = opts.streamFetch ?? this.fetchImpl;
     this.timeoutMs = opts.timeoutMs ?? 20_000;
   }
 
@@ -97,18 +104,40 @@ export class ApiClient {
     }
   }
 
-  private async authorized(method: string, path: string, opts: RequestOptions): Promise<Response> {
+  /**
+   * Потоковый ответ (text/event-stream). Таймаут действует до получения заголовков; дальше
+   * чтение прерывается только через signal. Ошибка API (не 2xx) разбирается как обычно.
+   */
+  async stream(
+    path: string,
+    body: unknown,
+    opts: Omit<RequestOptions, 'body'> = {},
+  ): Promise<Response> {
+    const res = await this.authorized('POST', path, { ...opts, body }, this.streamFetchImpl, {
+      Accept: 'text/event-stream',
+    });
+    if (!res.ok) return this.parse<never>(res);
+    return res;
+  }
+
+  private async authorized(
+    method: string,
+    path: string,
+    opts: RequestOptions,
+    fetchImpl: typeof fetch = this.fetchImpl,
+    extraHeaders: Record<string, string> = {},
+  ): Promise<Response> {
     const auth = opts.auth ?? 'required';
     let token: string | null = null;
     if (auth !== 'none') {
       token = (await this.tokens?.getAccessToken()) ?? null;
       if (!token && auth === 'required') throw new SessionExpiredError();
     }
-    let res = await this.send(method, path, opts, token);
+    let res = await this.send(method, path, opts, token, fetchImpl, extraHeaders);
     if (res.status === 401 && token && this.tokens) {
       const fresh = await this.tokens.forceRefresh();
       if (!fresh) throw new SessionExpiredError();
-      res = await this.send(method, path, opts, fresh);
+      res = await this.send(method, path, opts, fresh, fetchImpl, extraHeaders);
     }
     return res;
   }
@@ -118,6 +147,8 @@ export class ApiClient {
     path: string,
     opts: RequestOptions,
     token: string | null,
+    fetchImpl: typeof fetch,
+    extraHeaders: Record<string, string>,
   ): Promise<Response> {
     const query = opts.query
       ? '?' +
@@ -125,7 +156,11 @@ export class ApiClient {
           .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`)
           .join('&')
       : '';
-    const headers: Record<string, string> = { Accept: 'application/json', ...(opts.headers ?? {}) };
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+      ...extraHeaders,
+      ...(opts.headers ?? {}),
+    };
     if (opts.rawBody) headers['Content-Type'] = opts.rawBody.contentType;
     else if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
     if (token) headers.Authorization = `Bearer ${token}`;
@@ -135,7 +170,7 @@ export class ApiClient {
     const onAbort = () => controller.abort();
     opts.signal?.addEventListener('abort', onAbort);
     try {
-      return await this.fetchImpl(`${this.baseUrl}${path}${query}`, {
+      return await fetchImpl(`${this.baseUrl}${path}${query}`, {
         method,
         headers,
         body: opts.rawBody

@@ -17,6 +17,10 @@ export type ErrorCode =
   | 'INVALID_BARCODE'
   | 'PRODUCT_NOT_FOUND'
   | 'UPSTREAM_UNAVAILABLE'
+  | 'AI_UNAVAILABLE'
+  | 'AI_LIMIT_REACHED'
+  | 'AI_BLOCKED'
+  | 'AI_CONSENT_REQUIRED'
   | 'INTERNAL_ERROR';
 
 const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
@@ -36,6 +40,10 @@ const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   INVALID_BARCODE: 'Некорректный штрихкод: проверь цифры и контрольную сумму',
   PRODUCT_NOT_FOUND: 'Товар не найден в базе — его можно добавить вручную',
   UPSTREAM_UNAVAILABLE: 'Внешняя база продуктов временно недоступна',
+  AI_UNAVAILABLE: 'ИИ-тренер временно недоступен',
+  AI_LIMIT_REACHED: 'Дневной лимит запросов к ИИ исчерпан, он обновится завтра',
+  AI_BLOCKED: 'Запрос отклонён фильтром безопасности модели',
+  AI_CONSENT_REQUIRED: 'Нужно согласие на обработку данных ИИ',
   INTERNAL_ERROR: 'Внутренняя ошибка сервера',
 };
 
@@ -56,10 +64,19 @@ const STATUS: Record<ErrorCode, ContentfulStatusCode> = {
   INVALID_BARCODE: 400,
   PRODUCT_NOT_FOUND: 404,
   UPSTREAM_UNAVAILABLE: 503,
+  AI_UNAVAILABLE: 503,
+  AI_LIMIT_REACHED: 429,
+  AI_BLOCKED: 422,
+  AI_CONSENT_REQUIRED: 403,
   INTERNAL_ERROR: 500,
 };
 
-const RETRYABLE = new Set<ErrorCode>(['RATE_LIMITED', 'INTERNAL_ERROR', 'UPSTREAM_UNAVAILABLE']);
+const RETRYABLE = new Set<ErrorCode>([
+  'RATE_LIMITED',
+  'INTERNAL_ERROR',
+  'UPSTREAM_UNAVAILABLE',
+  'AI_UNAVAILABLE',
+]);
 
 export class ApiError extends Error {
   readonly status: ContentfulStatusCode;

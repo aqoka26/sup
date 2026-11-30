@@ -182,6 +182,15 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@types/node@22.20.7)(vite@8.4.0(@types/node@22.20.7)(esbuild@0.28.2)(terser@5.51.4))
 
+  packages/prompts:
+    devDependencies:
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@22.20.7)(vite@8.4.0(@types/node@22.20.7)(esbuild@0.28.2)(terser@5.51.4))
+
   packages/types:
     devDependencies:
       typescript:
@@ -209,6 +218,9 @@ importers:
       '@volt/calculations':
         specifier: workspace:*
         version: link:../../packages/calculations
+      '@volt/prompts':
+        specifier: workspace:*
+        version: link:../../packages/prompts
       '@volt/types':
         specifier: workspace:*
         version: link:../../packages/types

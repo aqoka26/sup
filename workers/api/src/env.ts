@@ -22,6 +22,16 @@ export interface Env {
 
   /** Secret (wrangler secret put AUTH_SECRET): HMAC key for access tokens. */
   AUTH_SECRET: string;
+  /** Secret: ключ Gemini API. Без него ИИ-функции отвечают AI_UNAVAILABLE. */
+  GEMINI_API_KEY?: string;
+  /**
+   * Необязательно: базовый URL Cloudflare AI Gateway для Gemini, например
+   * https://gateway.ai.cloudflare.com/v1/<account>/<gateway>/google-ai-studio. Без него — прямой вызов.
+   */
+  GEMINI_BASE_URL?: string;
+  /** Модели по задачам (переопределяют значения по умолчанию). */
+  GEMINI_MODEL_CHAT?: string;
+  GEMINI_MODEL_VISION?: string;
 }
 
 export interface AuthUser {

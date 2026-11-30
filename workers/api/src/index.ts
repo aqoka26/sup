@@ -1,13 +1,19 @@
 import { createApp } from './app';
 import type { Env } from './env';
+import { sendWeeklyReports } from './services/push';
 
 const app = createApp();
 
 export default {
   fetch: app.fetch,
-  /** Cron: очистка просроченных служебных данных (настраивается в wrangler.jsonc → triggers). */
-  async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
-    const now = new Date();
+  /**
+   * Cron раз в час (wrangler.jsonc → triggers): недельные отчёты по push в локальное время
+   * пользователя; раз в сутки (03:xx UTC) — очистка просроченных служебных данных.
+   */
+  async scheduled(controller: ScheduledController, env: Env): Promise<void> {
+    const now = new Date(controller.scheduledTime);
+    await sendWeeklyReports(env, now.getTime());
+    if (now.getUTCHours() !== 3) return;
     const nowIso = now.toISOString();
     const windowCutoff = Math.floor(now.getTime() / 1000) - 86_400;
     await env.DB.batch([

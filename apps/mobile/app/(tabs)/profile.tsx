@@ -140,6 +140,12 @@ export default function Profile() {
             label="Рекорды"
             onPress={() => router.push('/progress/strength')}
           />
+          <Button
+            compact
+            kind="secondary"
+            label="Карта мышц"
+            onPress={() => router.push('/progress/muscles')}
+          />
         </Row>
         <Row style={{ gap: spacing.sm, flexWrap: 'wrap' }}>
           <Button
@@ -161,6 +167,16 @@ export default function Profile() {
             onPress={() => router.push('/recovery')}
           />
         </Row>
+      </Card>
+
+      <Card title="Планирование и мотивация">
+        <Button kind="secondary" label="Календарь" onPress={() => router.push('/planner')} />
+        <Button kind="secondary" label="Достижения" onPress={() => router.push('/achievements')} />
+        <Button
+          kind="secondary"
+          label="Напоминания и уведомления"
+          onPress={() => router.push('/settings/notifications')}
+        />
       </Card>
 
       <Card title="Данные">

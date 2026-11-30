@@ -265,6 +265,23 @@ export const ENTITY_DEFS: Record<SyncEntity, EntityDef> = {
       c('localDate', 'local_date'),
     ],
   },
+  planned_events: {
+    table: 'planned_events',
+    deletable: true,
+    creatable: true,
+    refs: [],
+    columns: [
+      c('kind', 'kind'),
+      c('title', 'title'),
+      c('localDate', 'local_date'),
+      c('localTime', 'local_time'),
+      c('durationMin', 'duration_min', 'num'),
+      c('remindBeforeMin', 'remind_before_min', 'num'),
+      c('programDayId', 'program_day_id'),
+      c('notes', 'notes'),
+      c('completedAt', 'completed_at'),
+    ],
+  },
 };
 
 export function toColumnValue(kind: ColumnKind, value: unknown): string | number | null {

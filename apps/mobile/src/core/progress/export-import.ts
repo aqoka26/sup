@@ -15,7 +15,13 @@ import { LOCAL_ENTITIES, rowToData } from '../sync/entities';
 export const EXPORT_FORMAT = 'volt-fit-export';
 export const EXPORT_VERSION = 1;
 
-export const EXPORT_SECTIONS = ['workouts', 'nutrition', 'measurements', 'recovery'] as const;
+export const EXPORT_SECTIONS = [
+  'workouts',
+  'nutrition',
+  'measurements',
+  'recovery',
+  'planner',
+] as const;
 export type ExportSection = (typeof EXPORT_SECTIONS)[number];
 
 const SECTION_ENTITIES: Record<ExportSection, readonly SyncEntity[]> = {
@@ -23,6 +29,7 @@ const SECTION_ENTITIES: Record<ExportSection, readonly SyncEntity[]> = {
   nutrition: ['user_products', 'food_entries', 'water_entries'],
   measurements: ['body_measurements'],
   recovery: ['recovery_entries', 'supplement_entries'],
+  planner: ['planned_events'],
 };
 
 /** Порядок импорта: сначала записи, на которые ссылаются другие. */
@@ -36,6 +43,7 @@ const IMPORT_ORDER: readonly SyncEntity[] = [
   'workout_sets',
   'recovery_entries',
   'supplement_entries',
+  'planned_events',
 ];
 
 type Rec = Record<string, unknown> & { id: string };
@@ -419,6 +427,8 @@ function fingerprint(entity: SyncEntity, d: Record<string, unknown>): string | n
       return String(d.localDate);
     case 'supplement_entries':
       return `${String(d.takenAt)}#${String(d.name)}`;
+    case 'planned_events':
+      return `${String(d.localDate)}#${String(d.localTime ?? '')}#${String(d.kind)}#${String(d.title)}`;
     case 'user_products':
       return `${String(d.name).toLowerCase()}#${String(d.brand ?? '').toLowerCase()}#${String(d.gtin14 ?? '')}`;
     default:

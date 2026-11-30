@@ -6,6 +6,11 @@ import {
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, Pressable, Text, TextInput, View } from 'react-native';
+import {
+  nativeScheduler,
+  notificationPermission,
+} from '../../src/core/engagement/notifications-native';
+import { scheduleRestEnd } from '../../src/core/engagement/reminders';
 import { getExercisesByIds, type CachedExercise } from '../../src/core/training/catalog';
 import {
   abandonWorkout,
@@ -81,6 +86,14 @@ export default function WorkoutScreen() {
 
   const active = data?.w.status === 'active';
   const now = useNow(1000, active);
+  // Уведомление об окончании отдыха — на случай, если приложение свёрнуто.
+  const restEndsAt = active && data?.w.rest ? data.w.rest.endsAtMs : null;
+  useEffect(() => {
+    void (async () => {
+      if ((await notificationPermission()) !== 'granted') return;
+      await scheduleRestEnd(account.db, nativeScheduler, restEndsAt);
+    })().catch(() => undefined);
+  }, [restEndsAt, account.db]);
   if (!data)
     return (
       <Screen edges={['bottom']}>

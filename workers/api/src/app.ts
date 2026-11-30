@@ -7,6 +7,7 @@ import { authRoutes } from './routes/auth';
 import { catalogRoutes } from './routes/catalog';
 import { mediaRoutes } from './routes/media';
 import { meRoutes } from './routes/me';
+import { notificationRoutes } from './routes/notifications';
 import { productRoutes } from './routes/products';
 
 export function createApp() {
@@ -42,6 +43,7 @@ export function createApp() {
     .route('/catalog', catalogRoutes)
     .route('/products', productRoutes)
     .route('/media', mediaRoutes)
+    .route('/notifications', notificationRoutes)
     .route('/', meRoutes);
 
   app.route('/api/v1', v1);

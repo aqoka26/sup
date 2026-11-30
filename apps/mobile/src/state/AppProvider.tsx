@@ -1,3 +1,4 @@
+import { toLocalDate } from '@volt/calculations';
 import * as Crypto from 'expo-crypto';
 import * as Network from 'expo-network';
 import {
@@ -21,7 +22,14 @@ import { LocalStore } from '../core/sync/store';
 import { apiSyncTransport } from '../core/sync/transport';
 import { refreshNutritionCatalog } from '../core/nutrition/catalog';
 import { expoPhotoFiles } from '../core/progress/photo-files';
+import {
+  expoPushToken,
+  nativeScheduler,
+  notificationPermission,
+} from '../core/engagement/notifications-native';
+import { refreshEngagement } from '../core/engagement/refresh';
 import { syncPhotos } from '../core/progress/photos';
+import { updateWidgets } from '../widget/update';
 import { refreshCatalog } from '../core/training/catalog';
 import { API_URL, deviceTimeZone } from '../platform/config';
 import { databaseNameFor, deleteExpoDatabase, openExpoDatabase } from '../platform/expo-db';
@@ -112,6 +120,27 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (photos.discovered || photos.uploaded) acc.store.bus.emit('sync');
       } catch {
         // Фото останутся в очереди и загрузятся при следующей синхронизации.
+      }
+      try {
+        // Достижения, локальные напоминания на неделю вперёд, push для недельного отчёта.
+        const granted = Platform.OS !== 'web' && (await notificationPermission()) === 'granted';
+        const r = await refreshEngagement({
+          db: acc.db,
+          api: acc.api,
+          timeZone: acc.actions.timeZone,
+          now: new Date(),
+          scheduler: granted ? nativeScheduler : null,
+          pushToken: expoPushToken,
+        });
+        if (r.newAchievements.length) acc.store.bus.emit('sync');
+      } catch {
+        // Напоминания пересчитаются при следующем открытии.
+      }
+      try {
+        const tz = acc.actions.timeZone;
+        await updateWidgets(acc.db, toLocalDate(new Date(), tz), tz);
+      } catch {
+        // Виджет обновится при следующей синхронизации.
       } finally {
         setSyncing(false);
         await refreshStatus(acc);
@@ -125,6 +154,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     accountRef.current = null;
     setAccount(null);
     setSyncStatus(null);
+    // Виджет не должен показывать данные вышедшего пользователя.
+    await updateWidgets(null, '', 'UTC').catch(() => undefined);
     if (acc) await acc.db.close();
   }, []);
 

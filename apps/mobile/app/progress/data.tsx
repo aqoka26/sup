@@ -25,6 +25,7 @@ const SECTION_LABELS: Record<ExportSection, string> = {
   nutrition: 'Питание',
   measurements: 'Замеры',
   recovery: 'Восстановление',
+  planner: 'Календарь',
 };
 const ENTITY_LABELS: Partial<Record<SyncEntity, string>> = {
   body_measurements: 'Замеры',
@@ -36,6 +37,7 @@ const ENTITY_LABELS: Partial<Record<SyncEntity, string>> = {
   workout_sets: 'Подходы',
   recovery_entries: 'Дни восстановления',
   supplement_entries: 'Приёмы добавок',
+  planned_events: 'События календаря',
 };
 
 /** Экспорт (JSON — полный, CSV — таблица раздела) и импорт с предпросмотром. */

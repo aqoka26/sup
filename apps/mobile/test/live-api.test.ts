@@ -15,6 +15,8 @@ import { SyncEngine } from '../src/core/sync/engine';
 import { LocalStore } from '../src/core/sync/store';
 import { apiSyncTransport } from '../src/core/sync/transport';
 import { openNodeDatabase } from './node-db';
+import { addEvent, listEvents, setEventDone } from '../src/core/engagement/planner';
+import { refreshEngagement } from '../src/core/engagement/refresh';
 import { listMeasurementsSince, saveMeasurement } from '../src/core/progress/measurements';
 import {
   deleteAllPhotos,
@@ -391,6 +393,56 @@ describe.skipIf(!API_URL)('live API', () => {
       expect(await deleteAllPhotos(b.db, fb, b.api)).toBe(1);
       expect((await b.api.get<{ photos: unknown[] }>('/media/body-photos')).photos).toEqual([]);
       expect(await listPhotos(b.db)).toEqual([]);
+    } finally {
+      await a.api.post('/account/delete', { confirm: 'DELETE' }).catch(() => undefined);
+    }
+  }, 90_000);
+
+  it('planner and push registration: calendar events sync to another device', async () => {
+    const a = await device();
+    await a.session.signInGuest();
+    try {
+      await a.engine.sync();
+      const [id] = await addEvent(a.actions, {
+        kind: 'workout',
+        title: 'e2e тренировка',
+        localDate: '2026-12-10',
+        localTime: '19:00',
+        durationMin: 60,
+        remindBeforeMin: 30,
+        programDayId: null,
+        notes: null,
+      });
+      await setEventDone(a.actions, id!, true);
+      await a.engine.sync();
+      expect(await a.engine.status()).toMatchObject({ pending: 0, failed: 0, conflicts: 0 });
+      const sch = {
+        listScheduledIds: () => Promise.resolve([]),
+        scheduleAt: () => Promise.resolve(),
+        cancel: () => Promise.resolve(),
+        presentNow: () => Promise.resolve(),
+      };
+      const token = `ExponentPushToken[e2e${randomUUID().slice(0, 18)}]`;
+      await refreshEngagement({
+        db: a.db,
+        api: a.api,
+        timeZone: 'Europe/Moscow',
+        now: new Date(),
+        scheduler: sch,
+        pushToken: () => Promise.resolve(token),
+      });
+      await a.api.request('DELETE', '/notifications/push-token', { body: { token } });
+
+      const email = `e2e-${randomUUID()}@example.com`;
+      const password = `pw-${randomUUID()}`;
+      await a.session.registerWithEmail({ email, password });
+      const b = await device();
+      await b.session.loginWithEmail({ email, password });
+      await b.engine.sync();
+      const events = await listEvents(b.db, '2026-12-01', '2026-12-31');
+      expect(events).toHaveLength(1);
+      expect(events[0]).toMatchObject({ title: 'e2e тренировка', localTime: '19:00' });
+      expect(events[0]!.completedAt).not.toBeNull();
     } finally {
       await a.api.post('/account/delete', { confirm: 'DELETE' }).catch(() => undefined);
     }

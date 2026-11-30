@@ -71,13 +71,21 @@ export function muscleLoad(
   const get = (id: string) => {
     let m = out.get(id);
     if (!m) {
-      m = { muscleId: id, primarySets: 0, secondarySets: 0, effectiveSets: 0, level: 'none', exerciseIds: [] };
+      m = {
+        muscleId: id,
+        primarySets: 0,
+        secondarySets: 0,
+        effectiveSets: 0,
+        level: 'none',
+        exerciseIds: [],
+      };
       out.set(id, m);
     }
     return m;
   };
   for (const s of sets) {
-    if (!s.completed || s.setType === 'warmup' || s.localDate < from || s.localDate > today) continue;
+    if (!s.completed || s.setType === 'warmup' || s.localDate < from || s.localDate > today)
+      continue;
     const f = intensityFactor(s.rpe);
     const p = get(s.primaryMuscleId);
     p.primarySets += 1;
@@ -169,7 +177,8 @@ export function weeklyStreak(
 
 // ───────────────────────── Достижения ─────────────────────────
 
-export type AchievementCategory = 'training' | 'consistency' | 'program' | 'records' | 'diary' | 'habits' | 'mastery' | 'goals';
+export type AchievementCategory =
+  'training' | 'consistency' | 'program' | 'records' | 'diary' | 'habits' | 'mastery' | 'goals';
 
 export interface AchievementStats {
   completedWorkouts: number;
@@ -207,25 +216,158 @@ export interface AchievementDef {
  * пропуски не наказываются (серии по неделям, а не по дням).
  */
 export const ACHIEVEMENTS: readonly AchievementDef[] = [
-  { id: 'first_workout', category: 'training', title: 'Первая тренировка', description: 'Заверши первую тренировку', metric: 'completedWorkouts', threshold: 1 },
-  { id: 'workouts_10', category: 'training', title: 'Десятка', description: 'Заверши 10 тренировок', metric: 'completedWorkouts', threshold: 10 },
-  { id: 'workouts_50', category: 'training', title: 'Полсотни', description: 'Заверши 50 тренировок', metric: 'completedWorkouts', threshold: 50 },
-  { id: 'workouts_100', category: 'training', title: 'Сотня', description: 'Заверши 100 тренировок', metric: 'completedWorkouts', threshold: 100 },
-  { id: 'regular_2w', category: 'consistency', title: 'Ритм', description: '2 недели подряд с запланированным числом тренировок', metric: 'bestWeeklyStreak', threshold: 2 },
-  { id: 'regular_4w', category: 'consistency', title: 'Привычка', description: '4 недели подряд с запланированным числом тренировок', metric: 'bestWeeklyStreak', threshold: 4 },
-  { id: 'regular_12w', category: 'consistency', title: 'Образ жизни', description: '12 недель подряд с запланированным числом тренировок', metric: 'bestWeeklyStreak', threshold: 12 },
-  { id: 'program_week', category: 'program', title: 'По плану', description: 'Выполни 3 дня программы', metric: 'completedProgramDays', threshold: 3 },
-  { id: 'program_month', category: 'program', title: 'Программа в деле', description: 'Выполни 12 дней программы', metric: 'completedProgramDays', threshold: 12 },
-  { id: 'first_pr', category: 'records', title: 'Новый рекорд', description: 'Установи первый личный рекорд', metric: 'personalRecords', threshold: 1 },
-  { id: 'pr_10', category: 'records', title: 'Рекордсмен', description: 'Установи 10 личных рекордов', metric: 'personalRecords', threshold: 10 },
-  { id: 'diary_7', category: 'diary', title: 'Неделя дневника', description: 'Записывай питание 7 дней', metric: 'foodLoggedDays', threshold: 7 },
-  { id: 'diary_30', category: 'diary', title: 'Месяц дневника', description: 'Записывай питание 30 дней', metric: 'foodLoggedDays', threshold: 30 },
-  { id: 'water_7', category: 'habits', title: 'Водный баланс', description: 'Отмечай воду 7 дней подряд', metric: 'bestWaterStreak', threshold: 7 },
-  { id: 'recovery_7', category: 'habits', title: 'Слушаю себя', description: 'Отметь сон и самочувствие 7 раз', metric: 'recoveryDays', threshold: 7 },
-  { id: 'measure_4', category: 'habits', title: 'Под контролем', description: 'Сделай 4 замера тела', metric: 'measurements', threshold: 4 },
-  { id: 'mastery_1', category: 'mastery', title: 'Техника', description: 'Выполни одно упражнение в 5 тренировках', metric: 'masteredExercises', threshold: 1 },
-  { id: 'mastery_10', category: 'mastery', title: 'Арсенал', description: 'Освой 10 упражнений (по 5 тренировок каждое)', metric: 'masteredExercises', threshold: 10 },
-  { id: 'target_weight', category: 'goals', title: 'Цель достигнута', description: 'Достигни желаемого веса из профиля', metric: 'targetWeightReached', threshold: 1 },
+  {
+    id: 'first_workout',
+    category: 'training',
+    title: 'Первая тренировка',
+    description: 'Заверши первую тренировку',
+    metric: 'completedWorkouts',
+    threshold: 1,
+  },
+  {
+    id: 'workouts_10',
+    category: 'training',
+    title: 'Десятка',
+    description: 'Заверши 10 тренировок',
+    metric: 'completedWorkouts',
+    threshold: 10,
+  },
+  {
+    id: 'workouts_50',
+    category: 'training',
+    title: 'Полсотни',
+    description: 'Заверши 50 тренировок',
+    metric: 'completedWorkouts',
+    threshold: 50,
+  },
+  {
+    id: 'workouts_100',
+    category: 'training',
+    title: 'Сотня',
+    description: 'Заверши 100 тренировок',
+    metric: 'completedWorkouts',
+    threshold: 100,
+  },
+  {
+    id: 'regular_2w',
+    category: 'consistency',
+    title: 'Ритм',
+    description: '2 недели подряд с запланированным числом тренировок',
+    metric: 'bestWeeklyStreak',
+    threshold: 2,
+  },
+  {
+    id: 'regular_4w',
+    category: 'consistency',
+    title: 'Привычка',
+    description: '4 недели подряд с запланированным числом тренировок',
+    metric: 'bestWeeklyStreak',
+    threshold: 4,
+  },
+  {
+    id: 'regular_12w',
+    category: 'consistency',
+    title: 'Образ жизни',
+    description: '12 недель подряд с запланированным числом тренировок',
+    metric: 'bestWeeklyStreak',
+    threshold: 12,
+  },
+  {
+    id: 'program_week',
+    category: 'program',
+    title: 'По плану',
+    description: 'Выполни 3 дня программы',
+    metric: 'completedProgramDays',
+    threshold: 3,
+  },
+  {
+    id: 'program_month',
+    category: 'program',
+    title: 'Программа в деле',
+    description: 'Выполни 12 дней программы',
+    metric: 'completedProgramDays',
+    threshold: 12,
+  },
+  {
+    id: 'first_pr',
+    category: 'records',
+    title: 'Новый рекорд',
+    description: 'Установи первый личный рекорд',
+    metric: 'personalRecords',
+    threshold: 1,
+  },
+  {
+    id: 'pr_10',
+    category: 'records',
+    title: 'Рекордсмен',
+    description: 'Установи 10 личных рекордов',
+    metric: 'personalRecords',
+    threshold: 10,
+  },
+  {
+    id: 'diary_7',
+    category: 'diary',
+    title: 'Неделя дневника',
+    description: 'Записывай питание 7 дней',
+    metric: 'foodLoggedDays',
+    threshold: 7,
+  },
+  {
+    id: 'diary_30',
+    category: 'diary',
+    title: 'Месяц дневника',
+    description: 'Записывай питание 30 дней',
+    metric: 'foodLoggedDays',
+    threshold: 30,
+  },
+  {
+    id: 'water_7',
+    category: 'habits',
+    title: 'Водный баланс',
+    description: 'Отмечай воду 7 дней подряд',
+    metric: 'bestWaterStreak',
+    threshold: 7,
+  },
+  {
+    id: 'recovery_7',
+    category: 'habits',
+    title: 'Слушаю себя',
+    description: 'Отметь сон и самочувствие 7 раз',
+    metric: 'recoveryDays',
+    threshold: 7,
+  },
+  {
+    id: 'measure_4',
+    category: 'habits',
+    title: 'Под контролем',
+    description: 'Сделай 4 замера тела',
+    metric: 'measurements',
+    threshold: 4,
+  },
+  {
+    id: 'mastery_1',
+    category: 'mastery',
+    title: 'Техника',
+    description: 'Выполни одно упражнение в 5 тренировках',
+    metric: 'masteredExercises',
+    threshold: 1,
+  },
+  {
+    id: 'mastery_10',
+    category: 'mastery',
+    title: 'Арсенал',
+    description: 'Освой 10 упражнений (по 5 тренировок каждое)',
+    metric: 'masteredExercises',
+    threshold: 10,
+  },
+  {
+    id: 'target_weight',
+    category: 'goals',
+    title: 'Цель достигнута',
+    description: 'Достигни желаемого веса из профиля',
+    metric: 'targetWeightReached',
+    threshold: 1,
+  },
 ];
 
 export interface AchievementProgress {

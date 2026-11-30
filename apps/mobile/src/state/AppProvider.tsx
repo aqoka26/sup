@@ -1,3 +1,4 @@
+import { toLocalDate } from '@volt/calculations';
 import * as Crypto from 'expo-crypto';
 import * as Network from 'expo-network';
 import {
@@ -28,6 +29,7 @@ import {
 } from '../core/engagement/notifications-native';
 import { refreshEngagement } from '../core/engagement/refresh';
 import { syncPhotos } from '../core/progress/photos';
+import { updateWidgets } from '../widget/update';
 import { refreshCatalog } from '../core/training/catalog';
 import { API_URL, deviceTimeZone } from '../platform/config';
 import { databaseNameFor, deleteExpoDatabase, openExpoDatabase } from '../platform/expo-db';
@@ -133,6 +135,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (r.newAchievements.length) acc.store.bus.emit('sync');
       } catch {
         // Напоминания пересчитаются при следующем открытии.
+      }
+      try {
+        const tz = acc.actions.timeZone;
+        await updateWidgets(acc.db, toLocalDate(new Date(), tz), tz);
+      } catch {
+        // Виджет обновится при следующей синхронизации.
       } finally {
         setSyncing(false);
         await refreshStatus(acc);
@@ -146,6 +154,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     accountRef.current = null;
     setAccount(null);
     setSyncStatus(null);
+    // Виджет не должен показывать данные вышедшего пользователя.
+    await updateWidgets(null, '', 'UTC').catch(() => undefined);
     if (acc) await acc.db.close();
   }, []);
 

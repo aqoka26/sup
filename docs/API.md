@@ -92,7 +92,7 @@
 
 Сущности и схемы данных — `packages/validation` (`syncEntityDataSchemas`): `profiles`, `user_goals`,
 `water_entries`, `body_measurements`, `user_products`, `food_entries`, `workout_sessions`, `workout_session_exercises`,
-`workout_sets`, `recovery_entries`.
+`workout_sets`, `recovery_entries`, `supplement_entries`, `planned_events`.
 
 ## Фото прогресса (этап 5)
 
@@ -109,6 +109,21 @@
 
 Синхронизируемые сущности этапа 5: `recovery_entries` дополнена полями `sleepMinutes`, `steps`, `restingHeartRate`,
 `dataSources` (null — неизвестно); новая сущность `supplement_entries` (`name`, `dosage`, `takenAt`, `localDate`).
+
+## Календарь и уведомления (этап 6)
+
+Синхронизируемая сущность `planned_events`: `kind` (`workout` | `meal` | `measurement` | `sleep` | `recovery` |
+`custom`), `title`, `localDate`, `localTime` (`ЧЧ:ММ` или null — на весь день), `durationMin`, `remindBeforeMin`
+(null — без напоминания), `programDayId`, `notes`, `completedAt`.
+
+Напоминания планируются на устройстве (локальные уведомления). Сервер отправляет только push итогов недели через
+Expo Push Service: cron раз в час проверяет день и час недели в часовом поясе устройства, тихие часы и не отправляет
+повторно в течение 6 дней. Тексты нейтральные, без данных о здоровье.
+
+| Метод    | Путь                        | Описание                                                                                                                                                                 |
+| -------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `PUT`    | `/notifications/push-token` | `{ token: "ExponentPushToken[…]", platform, timezone, enabled: { [категория]: bool }, quietHours: { start, end } \| null, weeklyReport: { weekday 1–7, time } }`. 30/час |
+| `DELETE` | `/notifications/push-token` | `{ token }` — отключить push на устройстве (204)                                                                                                                         |
 
 ## Запланировано
 

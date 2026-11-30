@@ -1,12 +1,12 @@
 import { toLocalDate } from '@volt/calculations';
-import { router } from 'expo-router';
-import { useState } from 'react';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import { addWater } from '../src/core/data/actions';
 import { listWaterForDay } from '../src/core/data/queries';
 import { useAccount, useLiveQuery } from '../src/state/AppProvider';
 import { Button, Card, ErrorText, Field, Row, Screen } from '../src/ui/components';
-import { spacing, t } from '../src/ui/theme';
+import { colors, spacing, t } from '../src/ui/theme';
 
 const timeFmt = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' });
 
@@ -16,6 +16,22 @@ export default function WaterScreen() {
   const [amount, setAmount] = useState('');
   const [error, setError] = useState<string | null>(null);
   const history = useLiveQuery((db) => listWaterForDay(db, today), [today]);
+  const params = useLocalSearchParams<{ add?: string }>();
+  const [quickAdded, setQuickAdded] = useState<number | null>(null);
+  const handled = useRef<string | null>(null);
+
+  // Быстрое добавление из виджета: voltfit://water?add=250 (один раз на открытие ссылки).
+  useEffect(() => {
+    const ml = Number(params.add);
+    if (!params.add || handled.current === params.add || !(ml >= 50 && ml <= 1000)) return;
+    handled.current = params.add;
+    addWater(account.actions, Math.round(ml))
+      .then(() => {
+        setQuickAdded(Math.round(ml));
+        router.setParams({ add: undefined });
+      })
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Не удалось сохранить'));
+  }, [params.add, account.actions]);
 
   const save = async () => {
     const ml = Math.round(Number(amount.replace(',', '.')));
@@ -30,6 +46,9 @@ export default function WaterScreen() {
 
   return (
     <Screen edges={['bottom']}>
+      {quickAdded ? (
+        <Text style={[t.body, { color: colors.success }]}>Добавлено {quickAdded} мл</Text>
+      ) : null}
       <Field label="Объём, мл" value={amount} onChangeText={setAmount} keyboardType="number-pad" />
       <ErrorText>{error}</ErrorText>
       <Button label="Добавить" onPress={() => void save()} />

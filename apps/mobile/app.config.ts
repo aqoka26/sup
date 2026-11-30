@@ -20,8 +20,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     versionCode: 1,
     // Только нужные разрешения: камера — сканер штрихкодов и фото прогресса; Health Connect —
     // только чтение шагов, сна, пульса покоя и веса (запрашиваются в приложении по выбору).
-    // Уведомления добавятся вместе с функцией.
+    // Уведомления — для напоминаний (Android 13+ спрашивает разрешение в приложении).
     permissions: [
+      'POST_NOTIFICATIONS',
       'USE_BIOMETRIC',
       'USE_FINGERPRINT',
       'CAMERA',
@@ -59,6 +60,28 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     // Health Connect: экран обоснования разрешений и minSdk 26 (требование Health Connect).
     'react-native-health-connect',
     ['expo-build-properties', { android: { minSdkVersion: 26 } }],
+    // Локальные уведомления; push (итоги недели) — после добавления ключа FCM в проект EAS.
+    ['expo-notifications', { color: '#CCFF00', defaultChannel: 'custom' }],
+    // Виджет рабочего стола «Сегодня»: калории, БЖУ, вода (+250 мл), следующая тренировка.
+    // Android обновляет виджеты не чаще раза в 30 минут; данные берутся из снимка приложения.
+    [
+      'react-native-android-widget',
+      {
+        widgets: [
+          {
+            name: 'VoltToday',
+            label: 'VOLT FIT: сегодня',
+            description: 'Калории, БЖУ, вода и следующая тренировка',
+            minWidth: '250dp',
+            minHeight: '110dp',
+            targetCellWidth: 4,
+            targetCellHeight: 2,
+            resizeMode: 'horizontal|vertical',
+            updatePeriodMillis: 1800000,
+          },
+        ],
+      },
+    ],
   ],
   experiments: { typedRoutes: true },
   extra: {

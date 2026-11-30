@@ -26,6 +26,7 @@ import {
   setTrainingWeekdays,
   type NotificationScheduler,
 } from '../src/core/engagement/reminders';
+import { buildWidgetSnapshot } from '../src/core/engagement/widget';
 import { loadMuscleMap } from '../src/core/progress/muscles';
 import { saveCatalog } from '../src/core/training/catalog';
 import { catalogExercise, seedWorkout, setup } from './fixtures';
@@ -252,5 +253,37 @@ describe('достижения на устройстве', () => {
         { ...base, localDate: '2026-11-22', weightKg: 85, reps: 5 },
       ]),
     ).toBe(2);
+  });
+});
+
+describe('снимок для виджета', () => {
+  it('калории, БЖУ, вода и следующая тренировка из календаря', async () => {
+    const { db, ctx } = await setup();
+    const now = new Date('2026-11-30T09:00:00Z');
+    const empty = await buildWidgetSnapshot(db, '2026-11-30', now, 'Europe/Moscow');
+    expect(empty).toMatchObject({
+      date: '2026-11-30',
+      timeZone: 'Europe/Moscow',
+      calories: { eaten: 0, target: null },
+      water: { ml: 0, target: null },
+      nextWorkout: null,
+    });
+    await addEvent(ctx, {
+      kind: 'workout',
+      title: 'Ноги',
+      localDate: '2026-12-02',
+      localTime: '19:00',
+      durationMin: null,
+      remindBeforeMin: null,
+      programDayId: null,
+      notes: null,
+    });
+    await db.run(
+      `INSERT INTO water_entries (id, local_date, amount_ml, consumed_at, version, sync_status, updated_at)
+       VALUES ('w1', '2026-11-30', 250, '2026-11-30T08:00:00.000Z', 0, 'pending', '2026-11-30T08:00:00.000Z')`,
+    );
+    const s = await buildWidgetSnapshot(db, '2026-11-30', now, 'Europe/Moscow');
+    expect(s.water.ml).toBe(250);
+    expect(s.nextWorkout).toEqual({ title: 'Ноги', date: '2026-12-02', time: '19:00' });
   });
 });

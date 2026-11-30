@@ -7,3 +7,4 @@ export * from './trends';
 export * from './sync';
 export * from './programs';
 export * from './progress';
+export * from './engagement';

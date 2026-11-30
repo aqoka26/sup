@@ -62,6 +62,7 @@ function Navigator() {
       <Stack.Screen name="progress/photos" options={{ title: 'Фото прогресса' }} />
       <Stack.Screen name="progress/health" options={{ title: 'Health Connect' }} />
       <Stack.Screen name="progress/data" options={{ title: 'Экспорт и импорт' }} />
+      <Stack.Screen name="progress/muscles" options={{ title: 'Карта мышц' }} />
       <Stack.Screen name="recovery" options={{ title: 'Восстановление' }} />
     </Stack>
   );

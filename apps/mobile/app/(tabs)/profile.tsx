@@ -140,6 +140,12 @@ export default function Profile() {
             label="Рекорды"
             onPress={() => router.push('/progress/strength')}
           />
+          <Button
+            compact
+            kind="secondary"
+            label="Карта мышц"
+            onPress={() => router.push('/progress/muscles')}
+          />
         </Row>
         <Row style={{ gap: spacing.sm, flexWrap: 'wrap' }}>
           <Button

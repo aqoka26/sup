@@ -169,6 +169,16 @@ export default function Profile() {
         </Row>
       </Card>
 
+      <Card title="Планирование и мотивация">
+        <Button kind="secondary" label="Календарь" onPress={() => router.push('/planner')} />
+        <Button kind="secondary" label="Достижения" onPress={() => router.push('/achievements')} />
+        <Button
+          kind="secondary"
+          label="Напоминания и уведомления"
+          onPress={() => router.push('/settings/notifications')}
+        />
+      </Card>
+
       <Card title="Данные">
         <Button
           kind="secondary"

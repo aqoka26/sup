@@ -21,6 +21,12 @@ import { LocalStore } from '../core/sync/store';
 import { apiSyncTransport } from '../core/sync/transport';
 import { refreshNutritionCatalog } from '../core/nutrition/catalog';
 import { expoPhotoFiles } from '../core/progress/photo-files';
+import {
+  expoPushToken,
+  nativeScheduler,
+  notificationPermission,
+} from '../core/engagement/notifications-native';
+import { refreshEngagement } from '../core/engagement/refresh';
 import { syncPhotos } from '../core/progress/photos';
 import { refreshCatalog } from '../core/training/catalog';
 import { API_URL, deviceTimeZone } from '../platform/config';
@@ -112,6 +118,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (photos.discovered || photos.uploaded) acc.store.bus.emit('sync');
       } catch {
         // Фото останутся в очереди и загрузятся при следующей синхронизации.
+      }
+      try {
+        // Достижения, локальные напоминания на неделю вперёд, push для недельного отчёта.
+        const granted = Platform.OS !== 'web' && (await notificationPermission()) === 'granted';
+        const r = await refreshEngagement({
+          db: acc.db,
+          api: acc.api,
+          timeZone: acc.actions.timeZone,
+          now: new Date(),
+          scheduler: granted ? nativeScheduler : null,
+          pushToken: expoPushToken,
+        });
+        if (r.newAchievements.length) acc.store.bus.emit('sync');
+      } catch {
+        // Напоминания пересчитаются при следующем открытии.
       } finally {
         setSyncing(false);
         await refreshStatus(acc);

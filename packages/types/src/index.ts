@@ -123,6 +123,7 @@ export const SYNC_ENTITIES = [
   'workout_sets',
   'recovery_entries',
   'supplement_entries',
+  'planned_events',
 ] as const;
 export type SyncEntity = (typeof SYNC_ENTITIES)[number];
 

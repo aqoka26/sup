@@ -340,6 +340,33 @@ export const supplementEntryDataSchema = z.object({
 });
 export type SupplementEntryData = z.infer<typeof supplementEntryDataSchema>;
 
+export const PLANNED_EVENT_KINDS = [
+  'workout',
+  'meal',
+  'measurement',
+  'sleep',
+  'recovery',
+  'custom',
+] as const;
+
+const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+
+/** Событие календаря. Время необязательно (событие на весь день). */
+export const plannedEventDataSchema = z.object({
+  kind: z.enum(PLANNED_EVENT_KINDS),
+  title: shortText(120).min(1),
+  localDate,
+  localTime: hhmm.nullable(),
+  durationMin: z.number().int().min(1).max(1440).nullable(),
+  /** За сколько минут напомнить; null — без напоминания. */
+  remindBeforeMin: z.number().int().min(0).max(1440).nullable(),
+  /** День программы для тренировки — чтобы запустить её из календаря. */
+  programDayId: shortText(80).nullable(),
+  notes: shortText(1000).nullable(),
+  completedAt: isoTimestamp.nullable(),
+});
+export type PlannedEventData = z.infer<typeof plannedEventDataSchema>;
+
 /** Схема данных для каждой синхронизируемой сущности. */
 export const syncEntityDataSchemas = {
   profiles: profileDataSchema,
@@ -353,6 +380,7 @@ export const syncEntityDataSchemas = {
   workout_sets: workoutSetDataSchema,
   recovery_entries: recoveryEntryDataSchema,
   supplement_entries: supplementEntryDataSchema,
+  planned_events: plannedEventDataSchema,
 } as const satisfies Record<(typeof SYNC_ENTITIES)[number], z.ZodType>;
 
 // ───────────────────────── Sync ─────────────────────────

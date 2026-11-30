@@ -291,3 +291,44 @@ export const MUSCLE_LOAD_LABELS = {
 export const MUSCLE_PERIOD_LABELS = { day: 'Сегодня', week: '7 дней', month: '30 дней' } as const;
 
 export const BODY_FIGURE_LABELS = { male: 'Мужская фигура', female: 'Женская фигура' } as const;
+
+export const REMINDER_CATEGORY_LABELS = {
+  workout: 'Тренировки',
+  water: 'Вода',
+  measurements: 'Замеры',
+  rest_timer: 'Окончание отдыха',
+  meals: 'Питание по плану',
+  weekly_report: 'Итоги недели',
+  custom: 'Мои события',
+  achievements: 'Достижения',
+} as const;
+
+export const WEEKDAY_SHORT = {
+  '1': 'Пн',
+  '2': 'Вт',
+  '3': 'Ср',
+  '4': 'Чт',
+  '5': 'Пт',
+  '6': 'Сб',
+  '7': 'Вс',
+} as const;
+
+export const PLANNED_KIND_LABELS = {
+  workout: 'Тренировка',
+  meal: 'Приём пищи',
+  measurement: 'Замер',
+  sleep: 'Сон',
+  recovery: 'Восстановление',
+  custom: 'Своё событие',
+} as const;
+
+export const ACHIEVEMENT_CATEGORY_LABELS = {
+  training: 'Тренировки',
+  consistency: 'Регулярность',
+  program: 'Программа',
+  records: 'Рекорды',
+  diary: 'Дневник питания',
+  habits: 'Полезные привычки',
+  mastery: 'Освоение упражнений',
+  goals: 'Цели',
+} as const;

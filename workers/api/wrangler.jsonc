@@ -4,8 +4,9 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-11-01",
   "observability": { "enabled": true },
-  // Daily cleanup of expired sessions, rate-limit windows and idempotency keys (UTC).
-  "triggers": { "crons": ["17 3 * * *"] },
+  // Hourly: weekly-report push in each user's local time; at 03:17 UTC also cleanup of expired
+  // sessions, rate-limit windows and idempotency keys.
+  "triggers": { "crons": ["17 * * * *"] },
   "vars": {
     "APP_ENV": "development",
     // Comma-separated OAuth client IDs (Android, iOS, Web) accepted as `aud` of Google ID tokens.

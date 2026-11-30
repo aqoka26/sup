@@ -1,4 +1,4 @@
-import { addDays, toLocalDate } from '@volt/calculations';
+import { ACHIEVEMENTS, addDays, toLocalDate } from '@volt/calculations';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
@@ -11,6 +11,7 @@ import {
   listMeasurements,
   listWaterForDay,
 } from '../../src/core/data/queries';
+import { listEvents } from '../../src/core/engagement/planner';
 import { useAccount, useLiveQuery } from '../../src/state/AppProvider';
 import { Button, Card, ErrorText, ProgressBar, Row, Screen } from '../../src/ui/components';
 import { formatToday, GOAL_LABELS, greeting } from '../../src/ui/labels';
@@ -27,14 +28,20 @@ export default function Home() {
 
   const data = useLiveQuery(
     async (db) => {
-      const [profile, goal, water, nutrition, measurements] = await Promise.all([
-        getProfile(db),
-        getActiveGoal(db),
-        listWaterForDay(db, today),
-        getDayNutrition(db, today),
-        listMeasurements(db, 14),
-      ]);
-      return { profile, goal, water, nutrition, measurements };
+      const [profile, goal, water, nutrition, measurements, events, lastAchievement] =
+        await Promise.all([
+          getProfile(db),
+          getActiveGoal(db),
+          listWaterForDay(db, today),
+          getDayNutrition(db, today),
+          listMeasurements(db, 14),
+          listEvents(db, today, today),
+          db.first<{ achievement_id: string }>(
+            'SELECT achievement_id FROM achievement_log ORDER BY unlocked_at DESC LIMIT 1',
+          ),
+        ]);
+      const achievement = ACHIEVEMENTS.find((a) => a.id === lastAchievement?.achievement_id);
+      return { profile, goal, water, nutrition, measurements, events, achievement };
     },
     [today],
   );
@@ -145,6 +152,45 @@ export default function Home() {
         ) : (
           <Text style={t.bodySecondary}>Записей пока нет</Text>
         )}
+      </Card>
+
+      <Card
+        title="Сегодня в плане"
+        right={
+          <Button compact kind="ghost" label="Календарь" onPress={() => router.push('/planner')} />
+        }
+      >
+        {d?.events.length ? (
+          d.events.map((e) => (
+            <Text
+              key={e.id}
+              style={[t.body, e.completedAt ? { color: colors.textSecondary } : null]}
+            >
+              {e.completedAt ? '✓ ' : ''}
+              {e.localTime ? `${e.localTime} · ` : ''}
+              {e.title}
+            </Text>
+          ))
+        ) : (
+          <Text style={t.bodySecondary}>На сегодня ничего не запланировано</Text>
+        )}
+        {d?.achievement ? (
+          <Text style={t.caption}>Последнее достижение: {d.achievement.title}</Text>
+        ) : null}
+        <Row style={{ flexWrap: 'wrap', gap: spacing.sm }}>
+          <Button
+            compact
+            kind="ghost"
+            label="Достижения"
+            onPress={() => router.push('/achievements')}
+          />
+          <Button
+            compact
+            kind="ghost"
+            label="Напоминания"
+            onPress={() => router.push('/settings/notifications')}
+          />
+        </Row>
       </Card>
 
       <Card title="Быстрые действия">

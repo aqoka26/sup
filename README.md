@@ -1,9 +1,10 @@
 # VOLT FIT AI
 
 Android-приложение для тренировок, питания, восстановления и прогресса с персональным ИИ-тренером.
-Мобильный клиент — Expo / React Native, бэкенд — Cloudflare Workers + D1 + R2 + KV, ИИ — Google Gemini через серверный прокси.
+Мобильный клиент — Expo / React Native, бэкенд — Cloudflare Workers + D1 + KV (R2 по желанию), ИИ — Google Gemini
+через серверный прокси. Админ-панель и публичный сайт — на Cloudflare Workers Assets.
 
-> Статус: идёт этап 1 «Фундамент». Что реально сделано и проверено — в [docs/DEVELOPMENT_STATUS.md](docs/DEVELOPMENT_STATUS.md).
+> Что реально сделано и проверено, что требует внешних аккаунтов — в [docs/DEVELOPMENT_STATUS.md](docs/DEVELOPMENT_STATUS.md).
 
 ## Структура
 
@@ -14,19 +15,19 @@ packages/
                   прогрессия, GS1/GTIN, таймеры, часовые пояса, тренды, правила синхронизации
   validation/     Zod-схемы API и синхронизируемых сущностей
   design-tokens/  дизайн-система HYBRID (цвета, отступы, типографика) + проверка контраста
+  prompts/        системные промпты Gemini (FITNESS_COACH, FOOD_VISION и др.)
 apps/
-  mobile/         Android-приложение (Expo SDK 58, Expo Router): онбординг, главная, офлайн-база и синхронизация
+  mobile/         Android-приложение (Expo SDK 58, Expo Router): 5 вкладок, офлайн-база SQLite, синхронизация
+  admin/          админ-панель (React + Vite + Tailwind): роли, MFA, контент, ИИ, журнал действий
+  website/        публичный сайт: возможности, поддержка, политика, условия, удаление аккаунта
 workers/
-  api/            Cloudflare Worker (Hono): /api/v1 — авторизация, сессии, синхронизация, удаление аккаунта
+  api/            Cloudflare Worker (Hono): /api/v1 — авторизация, синхронизация, каталоги, ИИ, медиа, админка
 migrations/
-  d1/             SQL-миграции облачной базы D1 (75 таблиц)
+  d1/             SQL-миграции облачной базы D1
   sqlite/         схема локальной базы мобильного приложения (expo-sqlite)
-scripts/          служебные скрипты (проверка миграций)
-docs/             архитектура, БД, API, безопасность, развёртывание, статус
+scripts/          генерация каталогов и миграций, проверка миграций
+docs/             архитектура, БД, API, безопасность, тестирование, развёртывание, статус
 ```
-
-Админ-панель (`apps/admin`), сайт (`apps/website`),
-ИИ-воркер (`workers/ai`) и фоновые задачи (`workers/jobs`) добавляются на следующих этапах.
 
 ## Быстрый старт
 
@@ -34,22 +35,35 @@ docs/             архитектура, БД, API, безопасность, �
 
 ```bash
 pnpm install
-pnpm test               # unit-тесты пакетов + интеграционные тесты Worker на локальном D1 (Miniflare)
+pnpm test               # unit-тесты, интеграционные тесты Worker на локальном D1 (Miniflare), сайт, панель
 pnpm typecheck
 pnpm lint
 pnpm migrations:check   # применяет все миграции к чистой SQLite и проверяет внешние ключи
 ```
 
-Локальный запуск API:
+Локальный запуск:
 
 ```bash
+# API
 cd workers/api
-cp .dev.vars.example .dev.vars          # впиши AUTH_SECRET (openssl rand -base64 48)
+cp .dev.vars.example .dev.vars          # впиши AUTH_SECRET (openssl rand -base64 48) и GEMINI_API_KEY
 pnpm db:migrate:local                   # миграции в локальный D1
 pnpm dev                                # http://localhost:8787/api/v1/health
+
+# Приложение (Expo Dev Client или эмулятор)
+cd apps/mobile && cp .env.example .env && pnpm start
+
+# Админ-панель
+cd apps/admin && pnpm dev               # http://localhost:5173
 ```
 
-Развёртывание в Cloudflare — [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+## Сборка Android
+
+- **Без аккаунта Expo:** workflow «Android build» в GitHub Actions собирает release-APK (подписан отладочным ключом,
+  для установки на телефон) при каждом изменении приложения в `main` или вручную; APK — в артефактах запуска.
+- **Через EAS:** `npx eas-cli build -p android --profile preview` (APK) или `--profile production` (AAB).
+
+Подробности, подпись AAB для Google Play и развёртывание в Cloudflare — [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## Документация
 

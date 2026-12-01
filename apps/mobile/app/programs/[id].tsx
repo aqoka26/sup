@@ -1,6 +1,8 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Text, View } from 'react-native';
+import { Alert, Text, View } from 'react-native';
+import { deleteUserProgram, isUserProgram } from '../../src/core/ai/plans';
+import { describeError } from '../../src/core/api/client';
 import { getExercisesByIds, getProgram } from '../../src/core/training/catalog';
 import {
   ACTIVE_PROGRAM_KEY,
@@ -64,6 +66,34 @@ export default function ProgramDetail() {
         label={data.isActive ? 'Это моя программа · отменить' : 'Сделать моей программой'}
         onPress={() => void choose()}
       />
+      {isUserProgram(program) ? (
+        <Button
+          kind="danger"
+          label="Удалить программу"
+          onPress={() =>
+            Alert.alert('Удалить программу?', program.name, [
+              { text: 'Отмена', style: 'cancel' },
+              {
+                text: 'Удалить',
+                style: 'destructive',
+                onPress: () => {
+                  void (async () => {
+                    try {
+                      if (data.isActive)
+                        await setSetting(account.store.db, ACTIVE_PROGRAM_KEY, null);
+                      await deleteUserProgram(account.api, account.db, program.id);
+                      account.store.bus.emit('sync');
+                      router.back();
+                    } catch (e) {
+                      setError(describeError(e));
+                    }
+                  })();
+                },
+              },
+            ])
+          }
+        />
+      ) : null}
       <ErrorText>{error}</ErrorText>
       {program.days.map((day) => (
         <Card key={day.id} title={day.name}>

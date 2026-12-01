@@ -48,6 +48,10 @@ function Navigator() {
       <Stack.Screen name="food/entry/[id]" options={{ title: 'Запись дневника' }} />
       <Stack.Screen name="food/scan" options={{ title: 'Сканер' }} />
       <Stack.Screen name="food/photo" options={{ title: 'Фото еды' }} />
+      <Stack.Screen name="food/meal-plan" options={{ title: 'Меню от ИИ' }} />
+      <Stack.Screen name="food/fridge" options={{ title: 'Умный холодильник' }} />
+      <Stack.Screen name="progress/report" options={{ title: 'Отчёт о прогрессе' }} />
+      <Stack.Screen name="programs/generate" options={{ title: 'Программа от ИИ' }} />
       <Stack.Screen
         name="food/quick"
         options={{ presentation: 'modal', title: 'Быстрое добавление' }}
@@ -71,6 +75,7 @@ function Navigator() {
       <Stack.Screen name="recovery" options={{ title: 'Восстановление' }} />
       <Stack.Screen name="coach/[id]" options={{ title: 'Диалог' }} />
       <Stack.Screen name="coach/memory" options={{ title: 'Память и согласия' }} />
+      <Stack.Screen name="coach/technique" options={{ title: 'Разбор техники' }} />
     </Stack>
   );
 }

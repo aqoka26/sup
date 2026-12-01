@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { FoodVisionItem } from '@volt/validation';
 import { describe, expect, it } from 'vitest';
+import type { SqlDatabase } from '../src/core/db/types';
 import { ApiClient } from '../src/core/api/client';
 import { acceptProposal, CoachApi, ProposalError, type Proposal } from '../src/core/ai/coach';
 import { SseParser } from '../src/core/ai/sse';
@@ -387,6 +388,81 @@ describe('food photo drafts', () => {
       carbs_g: null,
       source: 'label_ocr',
       meal_type_id: 'meal-snack',
+    });
+  });
+});
+
+describe('AI programs and meal plans on the device', () => {
+  const userProgram = {
+    id: 'up-1',
+    name: 'Моя ИИ-программа',
+    description: null,
+    splitType: 'full_body',
+    goalType: 'muscle_gain',
+    durationWeeks: 6,
+    level: 'beginner',
+    locations: [],
+    daysPerWeek: 1,
+    owner: 'user',
+    updatedAt: '2026-12-01T00:00:00.000Z',
+    days: [{ id: 'd1', dayIndex: 0, name: 'День 1', exercises: [] }],
+  };
+
+  it('keeps own programs when the built-in catalog is refreshed and drops deleted ones on sync', async () => {
+    const { listPrograms, saveCatalog } = await import('../src/core/training/catalog');
+    const { refreshUserPrograms, isUserProgram } = await import('../src/core/ai/plans');
+    const { store } = await setupStore();
+    const db = store.db as unknown as SqlDatabase;
+    let served = [userProgram];
+    const api = new ApiClient({
+      baseUrl: 'https://api.test/api/v1',
+      fetch: async () => Response.json({ items: served }),
+    });
+    api.setTokenSource({ getAccessToken: async () => 'tok', forceRefresh: async () => null });
+    expect(await refreshUserPrograms(api, db)).toBe(true);
+    expect(await refreshUserPrograms(api, db)).toBe(false);
+    await saveCatalog(db, {
+      version: 'v1',
+      muscleGroups: [],
+      equipment: [],
+      exercises: [],
+      programs: [],
+    });
+    const programs = await listPrograms(db);
+    expect(programs.map((p) => p.id)).toEqual(['up-1']);
+    expect(isUserProgram(programs[0]!)).toBe(true);
+    served = [];
+    expect(await refreshUserPrograms(api, db)).toBe(true);
+    expect(await listPrograms(db)).toEqual([]);
+  });
+
+  it('logs a planned meal as an estimated serving in the right meal', async () => {
+    const { logPlanMeal } = await import('../src/core/ai/plans');
+    const { store, clock } = await setupStore();
+    const ctx: ActionContext = { store, newId: randomUUID, now: clock.now, timeZone: 'UTC' };
+    const id = await logPlanMeal(
+      ctx,
+      {
+        meal: 'dinner',
+        name: 'Гречка с курицей',
+        calories: 520.4,
+        proteinG: 42,
+        fatG: 12,
+        carbsG: 60,
+      },
+      '2026-11-28',
+    );
+    const row = await store.db.first<Record<string, unknown>>(
+      'SELECT * FROM food_entries WHERE id = ?',
+      [id],
+    );
+    expect(row).toMatchObject({
+      meal_type_id: 'meal-dinner',
+      local_date: '2026-11-28',
+      unit: 'serving',
+      calories: 520,
+      is_estimate: 1,
+      source: 'recipe',
     });
   });
 });

@@ -532,3 +532,227 @@ export const foodVisionResultSchema = z.object({
   unrecognized_reason: z.string().max(300).nullable(),
 });
 export type FoodVisionResult = z.infer<typeof foodVisionResultSchema>;
+
+// ───────────────────────── ИИ-генератор программ ─────────────────────────
+
+export const aiProgramExerciseSchema = z
+  .object({
+    exerciseId: z.string().min(1).max(64),
+    sets: z.number().int().min(1).max(10),
+    repMin: z.number().int().min(1).max(50),
+    repMax: z.number().int().min(1).max(50),
+    targetRpe: z.number().min(5).max(10).nullable(),
+    targetRir: z.number().int().min(0).max(5).nullable(),
+    restSec: z.number().int().min(30).max(600),
+    notes: z.string().trim().max(200).nullable(),
+  })
+  .refine((e) => e.repMin <= e.repMax, { message: 'repMin > repMax', path: ['repMax'] });
+
+export const aiProgramDraftSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  description: z.string().trim().max(600).nullable(),
+  goalType: z.enum(GOAL_TYPES),
+  splitType: z.enum([
+    'full_body',
+    'upper_lower',
+    'push_pull_legs',
+    'body_part',
+    'home',
+    'strength',
+    'custom',
+  ]),
+  durationWeeks: z.number().int().min(1).max(16),
+  level: z.enum(['beginner', 'intermediate', 'advanced']),
+  days: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1).max(60),
+        exercises: z.array(aiProgramExerciseSchema).min(1).max(12),
+      }),
+    )
+    .min(1)
+    .max(7),
+  progressionRules: z.array(z.string().trim().max(300)).max(8),
+  safetyNotes: z.array(z.string().trim().max(300)).max(8),
+});
+export type AiProgramDraft = z.infer<typeof aiProgramDraftSchema>;
+
+export const aiProgramRequestSchema = z.object({
+  daysPerWeek: z.number().int().min(1).max(7).optional(),
+  sessionMin: z.number().int().min(20).max(180).optional(),
+  goalType: z.enum(GOAL_TYPES).optional(),
+  wishes: z.string().trim().max(500).optional(),
+});
+
+// ───────────────────────── ИИ-генератор меню ─────────────────────────
+
+const planMacros = {
+  calories: z.number().min(0).max(5000),
+  proteinG: z.number().min(0).max(400),
+  fatG: z.number().min(0).max(400),
+  carbsG: z.number().min(0).max(800),
+};
+
+export const aiMealPlanSchema = z.object({
+  days: z
+    .array(
+      z.object({
+        day: z.number().int().min(1).max(7),
+        meals: z
+          .array(
+            z.object({
+              meal: z.enum(['breakfast', 'lunch', 'dinner', 'snack']),
+              name: z.string().trim().min(1).max(120),
+              ingredients: z
+                .array(
+                  z.object({
+                    name: z.string().trim().min(1).max(80),
+                    grams: z.number().min(1).max(2000),
+                  }),
+                )
+                .min(1)
+                .max(15),
+              ...planMacros,
+              substitutions: z.array(z.string().trim().max(200)).max(5),
+            }),
+          )
+          .min(1)
+          .max(6),
+      }),
+    )
+    .min(1)
+    .max(7),
+  allergenWarnings: z.array(z.string().trim().max(200)).max(10),
+  notes: z.string().trim().max(600).nullable(),
+});
+export type AiMealPlan = z.infer<typeof aiMealPlanSchema>;
+
+export const aiMealPlanRequestSchema = z.object({
+  days: z.number().int().min(1).max(7),
+  mealsPerDay: z.number().int().min(2).max(6).optional(),
+  wishes: z.string().trim().max(500).optional(),
+});
+
+// ───────────────────────── Голосовые команды ─────────────────────────
+
+export const VOICE_COMMANDS = [
+  'log_set',
+  'log_water',
+  'log_food',
+  'start_rest',
+  'next_exercise',
+  'finish_workout',
+  'question',
+  'unknown',
+] as const;
+
+export const voiceCommandSchema = z.object({
+  command: z.enum(VOICE_COMMANDS),
+  transcript: z.string().trim().max(500),
+  exercise: z.string().trim().max(120).nullable(),
+  weightKg: z.number().min(0).max(500).nullable(),
+  reps: z.number().int().min(1).max(100).nullable(),
+  restSec: z.number().int().min(5).max(900).nullable(),
+  waterMl: z.number().int().min(10).max(3000).nullable(),
+  food: z.string().trim().max(120).nullable(),
+  amountG: z.number().min(1).max(3000).nullable(),
+  needsClarification: z.boolean(),
+  clarificationQuestion: z.string().trim().max(200).nullable(),
+  needsConfirmation: z.boolean(),
+});
+export type VoiceCommand = z.infer<typeof voiceCommandSchema>;
+
+// ───────────────────────── Анализ техники по видео ─────────────────────────
+
+export const TECHNIQUE_CONFIDENCE = ['high', 'medium', 'low', 'insufficient'] as const;
+
+export const techniqueIssueSchema = z.object({
+  title: z.string().trim().min(1).max(120),
+  description: z.string().trim().max(600),
+  /** Момент на видео («0:05–0:08»), если модель его указала. */
+  timestamp: z.string().trim().max(40).nullable(),
+  severity: z.enum(['minor', 'moderate', 'major']),
+});
+
+export const techniqueResultSchema = z.object({
+  exercise: z.string().trim().max(120).nullable(),
+  /** Совпадает ли видимое упражнение с выбранным пользователем; null — упражнение не выбрано. */
+  matchesSelected: z.boolean().nullable(),
+  videoQuality: z.object({
+    rating: z.enum(['good', 'acceptable', 'poor']),
+    issues: z.array(z.string().trim().max(200)).max(10),
+  }),
+  observations: z.array(z.string().trim().max(400)).max(15),
+  possibleErrors: z.array(techniqueIssueSchema).max(10),
+  recommendations: z.array(z.string().trim().max(400)).max(10),
+  limitations: z.array(z.string().trim().max(300)).max(10),
+  confidence: z.enum(TECHNIQUE_CONFIDENCE),
+  reshootNeeded: z.boolean(),
+  reshootTips: z.array(z.string().trim().max(300)).max(8),
+});
+export type TechniqueResult = z.infer<typeof techniqueResultSchema>;
+
+export const AI_JOB_STATUSES = ['queued', 'running', 'succeeded', 'failed', 'cancelled'] as const;
+
+// ───────────────────────── Умный холодильник ─────────────────────────
+
+export const fridgeProductSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  /** Количество словами («полпачки», «3 шт.»), если его видно или пользователь его указал. */
+  quantity: z.string().trim().max(40).nullable(),
+  confidence: z.enum(['high', 'medium', 'low']),
+  needsConfirmation: z.boolean(),
+});
+export type FridgeProduct = z.infer<typeof fridgeProductSchema>;
+
+export const fridgeRecipeSchema = z.object({
+  meal: z.enum(['breakfast', 'lunch', 'dinner', 'snack']),
+  name: z.string().trim().min(1).max(120),
+  ingredients: z
+    .array(z.object({ name: z.string().trim().min(1).max(80), grams: z.number().min(1).max(2000) }))
+    .min(1)
+    .max(15),
+  missingIngredients: z.array(z.string().trim().min(1).max(80)).max(8),
+  steps: z.array(z.string().trim().min(1).max(300)).max(10),
+  timeMin: z.number().int().min(1).max(240).nullable(),
+  ...planMacros,
+});
+export type FridgeRecipe = z.infer<typeof fridgeRecipeSchema>;
+
+export const fridgeResultSchema = z.object({
+  products: z.array(fridgeProductSchema).max(40),
+  recipes: z.array(fridgeRecipeSchema).max(6),
+  notes: z.string().trim().max(600).nullable(),
+});
+export type FridgeResult = z.infer<typeof fridgeResultSchema>;
+
+/** Подтверждённый пользователем список продуктов (второй шаг или ввод вручную). */
+export const fridgeListRequestSchema = z.object({
+  products: z.array(z.string().trim().min(1).max(80)).min(1).max(40),
+  wishes: z.string().trim().max(300).optional(),
+});
+
+// ───────────────────────── Анализ прогресса ─────────────────────────
+
+export const progressReportRequestSchema = z.object({
+  periodDays: z.union([z.literal(7), z.literal(30), z.literal(90)]),
+});
+
+export const progressReportSchema = z.object({
+  dataSufficiency: z.enum(['sufficient', 'limited', 'insufficient']),
+  summary: z.string().trim().min(1).max(800),
+  trends: z.array(z.string().trim().min(1).max(300)).max(8),
+  positives: z.array(z.string().trim().min(1).max(300)).max(8),
+  concerns: z.array(z.string().trim().min(1).max(300)).max(8),
+  suggestions: z
+    .array(
+      z.object({
+        text: z.string().trim().min(1).max(300),
+        rationale: z.string().trim().min(1).max(400),
+      }),
+    )
+    .max(6),
+  /** Предлагаемое изменение нормы калорий в процентах; сервер ограничивает его ±15%. */
+  calorieAdjustmentPct: z.number().min(-15).max(15).nullable(),
+});
+export type ProgressReport = z.infer<typeof progressReportSchema>;

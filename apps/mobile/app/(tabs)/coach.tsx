@@ -5,6 +5,7 @@ import { describeError } from '../../src/core/api/client';
 import { CoachApi, type AiStatus, type Conversation } from '../../src/core/ai/coach';
 import { useAccount } from '../../src/state/AppProvider';
 import { Button, Card, ErrorText, Row, Screen } from '../../src/ui/components';
+import { VoicePanel } from '../../src/ui/VoicePanel';
 import { colors, radii, spacing, t } from '../../src/ui/theme';
 
 const dateFmt = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short' });
@@ -134,10 +135,51 @@ export default function Coach() {
         </Card>
       ) : null}
       <Button label="Новый диалог" onPress={() => openChat('new')} />
+      <VoicePanel />
       <Text style={t.caption}>
         Запросов сегодня: {status.usage.used} из {status.usage.limit}
       </Text>
 
+      <Card title="Инструменты">
+        <Row style={{ flexWrap: 'wrap' }}>
+          <Button
+            compact
+            kind="secondary"
+            label="Программа"
+            onPress={() => router.push('/programs/generate')}
+          />
+          <Button
+            compact
+            kind="secondary"
+            label="Меню"
+            onPress={() => router.push('/food/meal-plan')}
+          />
+          <Button
+            compact
+            kind="secondary"
+            label="Фото еды"
+            onPress={() => router.push('/food/photo')}
+          />
+          <Button
+            compact
+            kind="secondary"
+            label="Техника по видео"
+            onPress={() => router.push('/coach/technique')}
+          />
+          <Button
+            compact
+            kind="secondary"
+            label="Холодильник"
+            onPress={() => router.push('/food/fridge')}
+          />
+          <Button
+            compact
+            kind="secondary"
+            label="Отчёт о прогрессе"
+            onPress={() => router.push('/progress/report')}
+          />
+        </Row>
+      </Card>
       <Card title="Быстрые вопросы">
         <View style={styles.chips}>
           {status.quickPrompts.map((q) => (

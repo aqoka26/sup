@@ -1,13 +1,48 @@
 import { contextBlock, FITNESS_COACH, PROMPT_VERSION, QUICK_PROMPTS } from '@volt/prompts';
-import { AI_MEMORY_CATEGORIES, aiMemoryEntrySchema, AI_PROPOSAL_TYPES } from '@volt/validation';
+import {
+  AI_MEMORY_CATEGORIES,
+  aiMealPlanRequestSchema,
+  aiMemoryEntrySchema,
+  aiProgramDraftSchema,
+  aiProgramRequestSchema,
+  fridgeListRequestSchema,
+  progressReportRequestSchema,
+  AI_PROPOSAL_TYPES,
+} from '@volt/validation';
 import { Hono, type Context } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import { z } from 'zod';
-import { commitUsage, modelFor, releaseUsage, reserveUsage, usageToday } from '../ai/budget';
+import {
+  commitUsage,
+  modelFor,
+  releaseUsage,
+  reserveUsage,
+  usageToday,
+  type AiFeature,
+  type ModelTask,
+} from '../ai/budget';
+import {
+  candidateExercises,
+  generateMealPlan,
+  generateProgram,
+  listUserPrograms,
+  saveProgram,
+} from '../ai/plans';
 import { historyContents, runCoachTurn, type ChatEvent, type StoredMessage } from '../ai/chat';
-import { buildCoachContext } from '../ai/context';
-import { DEFAULT_MODELS, FALLBACK_CHAT_MODELS, GeminiClient, GeminiError } from '../ai/gemini';
+import { buildCoachContext, type CoachContext } from '../ai/context';
+import {
+  DEFAULT_MODELS,
+  FALLBACK_CHAT_MODELS,
+  GeminiClient,
+  GeminiError,
+  type UsageMetadata,
+} from '../ai/gemini';
 import type { ProposalRef } from '../ai/tools';
+import { analyzeFridge } from '../ai/fridge';
+import { analyzeProgress, buildProgressData } from '../ai/progress';
+import { advanceJob, cancelJob, createVideoJob, listJobs } from '../ai/jobs';
+import { MAX_VIDEO_BYTES, VIDEO_MIME } from '../ai/video';
+import { MAX_VOICE_BYTES, parseVoiceCommand, VOICE_MIME } from '../ai/voice';
 import { analyzeFoodImage, MAX_VISION_BYTES, VISION_MIME, type VisionMode } from '../ai/vision';
 import type { AppEnv } from '../env';
 import { ApiError } from '../errors';
@@ -235,6 +270,54 @@ function toApiError(err: unknown, debug = false): ApiError {
     debug ? { debug: String(err).slice(0, 300) } : undefined,
   );
 }
+
+/**
+ * Общий порядок для разовых ИИ-задач: согласие → модель → резерв лимита → вызов → фиксация
+ * расхода. Ошибка до ответа модели лимит не тратит.
+ */
+async function runAiTask<T>(
+  c: Context<AppEnv>,
+  feature: AiFeature,
+  task: ModelTask,
+  fn: (a: {
+    client: GeminiClient;
+    models: string[];
+    context: CoachContext;
+  }) => Promise<T & { usage: UsageMetadata | undefined }>,
+): Promise<T> {
+  const db = c.env.DB;
+  const userId = c.get('user').id;
+  const now = new Date();
+  const consents = await aiConsents(db, userId);
+  if (!consents.ai_processing) throw new ApiError('AI_CONSENT_REQUIRED');
+  const client = GeminiClient.fromEnv(c.env);
+  const envModel =
+    task === 'vision' || task === 'video' ? c.env.GEMINI_MODEL_VISION : c.env.GEMINI_MODEL_CHAT;
+  const choice = await modelFor(db, task, envModel, DEFAULT_MODELS.chat);
+  const context = await buildCoachContext(
+    db,
+    userId,
+    now,
+    consents.ai_memory,
+    consents.health_data_ai,
+  );
+  const reservation = await reserveUsage(db, userId, feature, choice, now);
+  try {
+    const out = await fn({
+      client,
+      models: [...new Set([choice.model, ...FALLBACK_CHAT_MODELS])],
+      context,
+    });
+    await commitUsage(db, reservation, out.usage, choice, new Date());
+    const { usage: _usage, ...rest } = out;
+    return rest as T;
+  } catch (err) {
+    await releaseUsage(db, reservation, new Date());
+    throw toApiError(err, c.env.APP_ENV === 'development');
+  }
+}
+
+const programSaveSchema = z.object({ draft: aiProgramDraftSchema });
 
 const decisionSchema = z.object({
   decision: z.enum(['accepted', 'rejected']),
@@ -501,6 +584,250 @@ export const aiRoutes = new Hono<AppEnv>()
       await releaseUsage(db, reservation, new Date());
       throw toApiError(err, c.env.APP_ENV === 'development');
     }
+  })
+
+  /**
+   * Голосовая команда: тело — короткая запись (AAC и др., до 1 МБ), заголовок X-Voice-Screen —
+   * состояние экрана в JSON (URL-кодированное). Ответ — разобранная команда; запись данных
+   * выполняет приложение только после подтверждения пользователем. Аудио не сохраняется.
+   */
+  .post('/voice', rateLimit('ai-voice', 20, 60, byUser), async (c) => {
+    const mime = (c.req.header('Content-Type') ?? '').split(';')[0]!.trim().toLowerCase();
+    if (!VOICE_MIME.has(mime))
+      throw new ApiError('VALIDATION_ERROR', 'Неподдерживаемый формат записи');
+    if (Number(c.req.header('Content-Length') ?? '0') > MAX_VOICE_BYTES)
+      throw new ApiError('PAYLOAD_TOO_LARGE');
+    const audio = new Uint8Array(await c.req.arrayBuffer());
+    if (audio.byteLength > MAX_VOICE_BYTES) throw new ApiError('PAYLOAD_TOO_LARGE');
+    if (audio.byteLength < 200) throw new ApiError('VALIDATION_ERROR', 'Запись слишком короткая');
+    const rawScreen = c.req.header('X-Voice-Screen') ?? '';
+    if (rawScreen.length > 4000)
+      throw new ApiError('VALIDATION_ERROR', 'Слишком большой контекст экрана');
+    let screen: unknown = null;
+    try {
+      screen = rawScreen ? (JSON.parse(decodeURIComponent(rawScreen)) as unknown) : null;
+    } catch {
+      throw new ApiError('VALIDATION_ERROR', 'Некорректный контекст экрана');
+    }
+    const result = await runAiTask(c, 'voice_parse', 'structured', (a) =>
+      parseVoiceCommand({ client: a.client, models: a.models, audio, mimeType: mime, screen }),
+    );
+    return c.json(result.command);
+  })
+
+  // ── Анализ техники по видео (асинхронная задача) ─────────────────────────────
+  /**
+   * Тело — видео (MP4/MOV/WebM/3GP, до 30 МБ). Видео сразу передаётся во временное хранилище
+   * Gemini и у нас не сохраняется. Ответ 202 — задача; её статус и результат — GET /ai/jobs/:id.
+   */
+  .post('/video/analyze', rateLimit('ai-video', 5, 3600, byUser), async (c) => {
+    const q = parseQuery(
+      c,
+      z.object({
+        exerciseId: z.string().max(64).optional(),
+        note: z.string().trim().max(300).optional(),
+      }),
+    );
+    const mime = (c.req.header('Content-Type') ?? '').split(';')[0]!.trim().toLowerCase();
+    if (!VIDEO_MIME.has(mime))
+      throw new ApiError('VALIDATION_ERROR', 'Нужно видео MP4, MOV, WebM или 3GP');
+    if (Number(c.req.header('Content-Length') ?? '0') > MAX_VIDEO_BYTES)
+      throw new ApiError('PAYLOAD_TOO_LARGE');
+    const db = c.env.DB;
+    const userId = c.get('user').id;
+    if (!(await aiConsents(db, userId)).ai_processing) throw new ApiError('AI_CONSENT_REQUIRED');
+    const exercise = q.exerciseId
+      ? await db
+          .prepare('SELECT id, name_ru FROM exercises WHERE id = ?')
+          .bind(q.exerciseId)
+          .first<{ id: string; name_ru: string }>()
+      : null;
+    if (q.exerciseId && !exercise) throw new ApiError('VALIDATION_ERROR', 'Упражнение не найдено');
+    const video = new Uint8Array(await c.req.arrayBuffer());
+    if (video.byteLength > MAX_VIDEO_BYTES) throw new ApiError('PAYLOAD_TOO_LARGE');
+    if (video.byteLength < 1000) throw new ApiError('VALIDATION_ERROR', 'Пустое видео');
+    const choice = await modelFor(db, 'video', c.env.GEMINI_MODEL_VISION, DEFAULT_MODELS.vision);
+    try {
+      const job = await createVideoJob({
+        db,
+        client: GeminiClient.fromEnv(c.env),
+        userId,
+        choice,
+        video,
+        params: {
+          exerciseId: exercise?.id ?? null,
+          exerciseName: exercise?.name_ru ?? null,
+          note: q.note ?? null,
+          mimeType: mime,
+        },
+        now: new Date(),
+      });
+      return c.json(job, 202);
+    } catch (err) {
+      throw toApiError(err, c.env.APP_ENV === 'development');
+    }
+  })
+  .get('/jobs', async (c) => c.json({ items: await listJobs(c.env.DB, c.get('user').id) }))
+  /** Статус задачи. Запрос статуса продвигает задачу: когда видео готово, здесь идёт анализ. */
+  .get('/jobs/:id', rateLimit('ai-job-poll', 120, 600, byUser), async (c) => {
+    const db = c.env.DB;
+    const userId = c.get('user').id;
+    try {
+      const job = await advanceJob({
+        db,
+        client: GeminiClient.fromEnv(c.env),
+        userId,
+        id: c.req.param('id'),
+        choice: await modelFor(db, 'video', c.env.GEMINI_MODEL_VISION, DEFAULT_MODELS.vision),
+        fallbackModels: FALLBACK_CHAT_MODELS,
+        injuries: async () => {
+          const p = await db
+            .prepare('SELECT injuries_json FROM profiles WHERE user_id = ?')
+            .bind(userId)
+            .first<{ injuries_json: string }>();
+          try {
+            const v = JSON.parse(p?.injuries_json ?? '[]') as unknown;
+            return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+          } catch {
+            return [];
+          }
+        },
+        now: () => new Date(),
+      });
+      return c.json(job);
+    } catch (err) {
+      throw toApiError(err, c.env.APP_ENV === 'development');
+    }
+  })
+  .delete('/jobs/:id', async (c) =>
+    c.json(
+      await cancelJob(
+        c.env.DB,
+        GeminiClient.fromEnv(c.env),
+        c.get('user').id,
+        c.req.param('id'),
+        new Date(),
+      ),
+    ),
+  )
+
+  // ── Умный холодильник ───────────────────────────────────────────────────────
+  /** Фото холодильника (тело — изображение): продукты с уверенностью и рецепты. Фото не хранится. */
+  .post('/fridge/photo', rateLimit('ai-fridge', 10, 3600, byUser), async (c) => {
+    const q = parseQuery(c, z.object({ wishes: z.string().trim().max(300).optional() }));
+    const mime = (c.req.header('Content-Type') ?? '').split(';')[0]!.trim().toLowerCase();
+    if (!VISION_MIME.has(mime))
+      throw new ApiError('VALIDATION_ERROR', 'Нужно фото JPEG, PNG или WebP');
+    if (Number(c.req.header('Content-Length') ?? '0') > MAX_VISION_BYTES)
+      throw new ApiError('PAYLOAD_TOO_LARGE');
+    const image = new Uint8Array(await c.req.arrayBuffer());
+    if (image.byteLength > MAX_VISION_BYTES) throw new ApiError('PAYLOAD_TOO_LARGE');
+    if (image.byteLength < 100) throw new ApiError('VALIDATION_ERROR', 'Пустое изображение');
+    const result = await runAiTask(c, 'fridge', 'vision', (a) =>
+      analyzeFridge({
+        ...a,
+        image: { bytes: image, mimeType: mime },
+        products: null,
+        wishes: q.wishes ?? null,
+      }),
+    );
+    return c.json(result);
+  })
+  /** Подтверждённый пользователем список продуктов → рецепты только из него. */
+  .post('/fridge/list', rateLimit('ai-fridge', 10, 3600, byUser), async (c) => {
+    const body = await parseJson(c, fridgeListRequestSchema);
+    const result = await runAiTask(c, 'fridge', 'structured', (a) =>
+      analyzeFridge({ ...a, image: null, products: body.products, wishes: body.wishes ?? null }),
+    );
+    return c.json(result);
+  })
+
+  // ── Анализ прогресса ────────────────────────────────────────────────────────
+  /** Отчёт за 7/30/90 дней: агрегаты считает сервер, модель описывает тенденции. */
+  .post('/progress/report', rateLimit('ai-progress', 10, 3600, byUser), async (c) => {
+    const { periodDays } = await parseJson(c, progressReportRequestSchema);
+    const userId = c.get('user').id;
+    const result = await runAiTask(c, 'progress_report', 'structured', async (a) => {
+      const consents = await aiConsents(c.env.DB, userId);
+      const data = await buildProgressData(
+        c.env.DB,
+        userId,
+        a.context.today,
+        periodDays,
+        a.context,
+        consents.health_data_ai,
+      );
+      return analyzeProgress({ ...a, data });
+    });
+    return c.json(result);
+  })
+
+  // ── Генераторы программ и меню ─────────────────────────────────────────────
+  /** Черновик программы: упражнения только из каталога и доступного оборудования. Не сохраняется. */
+  .post('/plans/workout', rateLimit('ai-plan', 10, 3600, byUser), async (c) => {
+    const body = await parseJson(c, aiProgramRequestSchema);
+    const result = await runAiTask(c, 'workout_plan', 'structured', async (a) => {
+      const p = await c.env.DB.prepare(
+        'SELECT training_location, equipment_json FROM profiles WHERE user_id = ?',
+      )
+        .bind(c.get('user').id)
+        .first<{ training_location: string | null; equipment_json: string }>();
+      const labels = (() => {
+        try {
+          const v = JSON.parse(p?.equipment_json ?? '[]') as unknown;
+          return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+        } catch {
+          return [];
+        }
+      })();
+      const candidates = await candidateExercises(c.env.DB, p?.training_location ?? null, labels);
+      const out = await generateProgram({ ...a, candidates, request: body });
+      const names = new Map(candidates.map((x) => [x.id, x.name]));
+      return {
+        draft: out.draft,
+        dropped: out.dropped,
+        exerciseNames: Object.fromEntries(
+          out.draft.days.flatMap((d) =>
+            d.exercises.map((e) => [e.exerciseId, names.get(e.exerciseId) ?? e.exerciseId]),
+          ),
+        ),
+        usage: out.usage,
+      };
+    });
+    return c.json(result);
+  })
+  /** Сохранение программы (после просмотра и правки пользователем). */
+  .post('/programs', rateLimit('ai-program-save', 30, 3600, byUser), async (c) => {
+    const { draft } = await parseJson(c, programSaveSchema);
+    const userId = c.get('user').id;
+    const p = await c.env.DB.prepare('SELECT training_location FROM profiles WHERE user_id = ?')
+      .bind(userId)
+      .first<{ training_location: string | null }>();
+    const id = await saveProgram(c.env.DB, userId, draft, p?.training_location ?? null, new Date());
+    const program = (await listUserPrograms(c.env.DB, userId)).find((x) => x.id === id);
+    return c.json(program, 201);
+  })
+  .get('/programs', async (c) =>
+    c.json({ items: await listUserPrograms(c.env.DB, c.get('user').id) }),
+  )
+  .delete('/programs/:id', async (c) => {
+    const res = await c.env.DB.prepare(
+      'UPDATE workout_programs SET deleted_at = ?, updated_at = ? WHERE id = ? AND user_id = ? AND deleted_at IS NULL',
+    )
+      .bind(new Date().toISOString(), new Date().toISOString(), c.req.param('id'), c.get('user').id)
+      .run();
+    if (!res.meta.changes) throw new ApiError('NOT_FOUND');
+    return c.body(null, 204);
+  })
+  /** Меню на 1–7 дней. Суммы, отклонение от нормы и список покупок считает сервер. */
+  .post('/plans/meal', rateLimit('ai-plan', 10, 3600, byUser), async (c) => {
+    const body = await parseJson(c, aiMealPlanRequestSchema);
+    const result = await runAiTask(c, 'meal_plan', 'structured', async (a) => {
+      if (!a.context.target_macros)
+        throw new ApiError('VALIDATION_ERROR', 'Сначала задай дневную норму КБЖУ в профиле');
+      return generateMealPlan({ ...a, request: body });
+    });
+    return c.json(result);
   })
 
   // ── Предложения ИИ ─────────────────────────────────────────────────────────

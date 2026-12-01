@@ -26,12 +26,13 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       'USE_BIOMETRIC',
       'USE_FINGERPRINT',
       'CAMERA',
+      // Микрофон — только для голосовых команд по нажатию кнопки; запись не хранится.
+      'RECORD_AUDIO',
       'android.permission.health.READ_STEPS',
       'android.permission.health.READ_SLEEP',
       'android.permission.health.READ_RESTING_HEART_RATE',
       'android.permission.health.READ_WEIGHT',
     ],
-    blockedPermissions: ['android.permission.RECORD_AUDIO'],
     adaptiveIcon: { backgroundColor: '#0D0F12' },
   },
   plugins: [
@@ -54,7 +55,17 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       {
         photosPermission: 'Доступ к фото нужен, чтобы добавить фото прогресса из галереи',
         cameraPermission: 'Камера нужна, чтобы сделать фото прогресса',
-        microphonePermission: false,
+        // false здесь заблокировал бы RECORD_AUDIO для всего приложения, а он нужен голосу.
+        microphonePermission: 'Микрофон нужен для голосовых команд и записи видео техники',
+      },
+    ],
+    [
+      'expo-audio',
+      {
+        microphonePermission:
+          'Микрофон нужен для голосовых команд: «жим 80 на 8», «отдых 2 минуты»',
+        enableBackgroundRecording: false,
+        enableBackgroundPlayback: false,
       },
     ],
     // Health Connect: экран обоснования разрешений и minSdk 26 (требование Health Connect).

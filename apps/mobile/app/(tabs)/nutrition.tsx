@@ -124,6 +124,18 @@ export default function Nutrition() {
         <Button
           compact
           kind="secondary"
+          label="Меню (ИИ)"
+          onPress={() => router.push('/food/meal-plan')}
+        />
+        <Button
+          compact
+          kind="secondary"
+          label="Холодильник"
+          onPress={() => router.push('/food/fridge')}
+        />
+        <Button
+          compact
+          kind="secondary"
           label="Быстро ккал"
           onPress={() =>
             router.push({

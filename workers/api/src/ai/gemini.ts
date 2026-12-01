@@ -28,6 +28,7 @@ export type GeminiPart = PartMeta &
   (
     | { text: string }
     | { inlineData: { mimeType: string; data: string } }
+    | { fileData: { mimeType: string; fileUri: string } }
     | { functionCall: { name: string; args?: Record<string, unknown> } }
     | { functionResponse: { name: string; response: Record<string, unknown> } }
   );
@@ -68,6 +69,14 @@ export interface GenerateChunk {
   }[];
   usageMetadata?: UsageMetadata;
   promptFeedback?: { blockReason?: string };
+}
+
+/** Временный файл в Gemini Files API (хранится у Google до 48 ч; удаляем сразу после анализа). */
+export interface GeminiFile {
+  name: string;
+  uri: string;
+  mimeType: string;
+  state: 'PROCESSING' | 'ACTIVE' | 'FAILED' | 'STATE_UNSPECIFIED';
 }
 
 type Fetch = typeof fetch;
@@ -139,6 +148,67 @@ export class GeminiClient {
       }
       throw new GeminiError(res.status, text.slice(0, 500));
     }
+  }
+
+  /**
+   * Загрузка файла (видео) в Files API: сначала сессия загрузки, затем байты одним запросом.
+   * Видео после загрузки обрабатывается у Google несколько секунд (state = PROCESSING).
+   */
+  async uploadFile(
+    bytes: Uint8Array<ArrayBuffer>,
+    mimeType: string,
+    displayName: string,
+    signal?: AbortSignal,
+  ): Promise<GeminiFile> {
+    const start = await this.fetchFn(`${this.baseUrl}/upload/v1beta/files`, {
+      method: 'POST',
+      headers: {
+        'x-goog-api-key': this.apiKey,
+        'X-Goog-Upload-Protocol': 'resumable',
+        'X-Goog-Upload-Command': 'start',
+        'X-Goog-Upload-Header-Content-Length': String(bytes.byteLength),
+        'X-Goog-Upload-Header-Content-Type': mimeType,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ file: { display_name: displayName } }),
+      signal,
+    });
+    const uploadUrl = start.headers.get('x-goog-upload-url');
+    if (!start.ok || !uploadUrl)
+      throw new GeminiError(start.status, (await start.text().catch(() => '')).slice(0, 500));
+    const res = await this.fetchFn(uploadUrl, {
+      method: 'POST',
+      headers: {
+        'X-Goog-Upload-Offset': '0',
+        'X-Goog-Upload-Command': 'upload, finalize',
+      },
+      body: bytes,
+      signal,
+    });
+    if (!res.ok)
+      throw new GeminiError(res.status, (await res.text().catch(() => '')).slice(0, 500));
+    return ((await res.json()) as { file: GeminiFile }).file;
+  }
+
+  async getFile(name: string, signal?: AbortSignal): Promise<GeminiFile> {
+    const res = await this.fetchFn(`${this.baseUrl}/v1beta/${name}`, {
+      headers: { 'x-goog-api-key': this.apiKey },
+      signal,
+    });
+    if (!res.ok)
+      throw new GeminiError(res.status, (await res.text().catch(() => '')).slice(0, 500));
+    return (await res.json()) as GeminiFile;
+  }
+
+  /** Удаление файла; ошибки игнорируются (Google и так удалит файл через 48 ч). */
+  async deleteFile(name: string): Promise<void> {
+    await this.fetchFn(`${this.baseUrl}/v1beta/${name}`, {
+      method: 'DELETE',
+      headers: { 'x-goog-api-key': this.apiKey },
+    }).then(
+      (r) => r.body?.cancel(),
+      () => undefined,
+    );
   }
 
   async generate(

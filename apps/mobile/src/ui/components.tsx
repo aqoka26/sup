@@ -133,6 +133,7 @@ export function Field({
   autoComplete,
   error,
   hint,
+  onSubmitEditing,
 }: {
   label: string;
   value: string;
@@ -143,6 +144,7 @@ export function Field({
   autoComplete?: 'email' | 'password' | 'new-password' | 'name' | 'off';
   error?: string | null;
   hint?: string;
+  onSubmitEditing?: () => void;
 }) {
   return (
     <View style={styles.field}>
@@ -156,6 +158,7 @@ export function Field({
         keyboardType={keyboardType}
         secureTextEntry={secureTextEntry}
         autoComplete={autoComplete}
+        onSubmitEditing={onSubmitEditing}
         autoCapitalize={keyboardType === 'email-address' || secureTextEntry ? 'none' : 'sentences'}
         style={[styles.input, error ? styles.inputError : null]}
       />

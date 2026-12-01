@@ -32,6 +32,7 @@ import { refreshEngagement } from '../core/engagement/refresh';
 import { syncPhotos } from '../core/progress/photos';
 import { updateWidgets } from '../widget/update';
 import { refreshCatalog } from '../core/training/catalog';
+import { refreshUserPrograms } from '../core/ai/plans';
 import { API_URL, deviceTimeZone } from '../platform/config';
 import { databaseNameFor, deleteExpoDatabase, openExpoDatabase } from '../platform/expo-db';
 import { secureStore } from '../platform/secure-store';
@@ -115,7 +116,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
           refreshCatalog(acc.db, api),
           refreshNutritionCatalog(acc.db, api),
         ]);
-        if (training || nutrition) acc.store.bus.emit('sync');
+        // Свои программы (в том числе от ИИ) — только у зарегистрированных пользователей.
+        const mine = acc.user.isGuest ? false : await refreshUserPrograms(acc.api, acc.db);
+        if (training || nutrition || mine) acc.store.bus.emit('sync');
       } catch {
         // Без сети работает ранее сохранённый каталог.
       }

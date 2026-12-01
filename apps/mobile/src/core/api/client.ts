@@ -47,6 +47,8 @@ export interface RequestOptions {
   auth?: AuthMode;
   signal?: AbortSignal;
   headers?: Record<string, string>;
+  /** Таймаут до получения ответа (по умолчанию из настроек клиента). ИИ-задачи длятся дольше. */
+  timeoutMs?: number;
 }
 
 export interface ApiClientOptions {
@@ -166,7 +168,7 @@ export class ApiClient {
     if (token) headers.Authorization = `Bearer ${token}`;
 
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? this.timeoutMs);
     const onAbort = () => controller.abort();
     opts.signal?.addEventListener('abort', onAbort);
     try {

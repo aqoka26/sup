@@ -646,6 +646,18 @@ export async function adjustRest(
   ctx.store.bus.emit('sync');
 }
 
+/** Запускает таймер отдыха без отметки подхода (голосовая команда «отдых N секунд»). */
+export async function startRest(
+  ctx: ActionContext,
+  sessionId: string,
+  restSec: number,
+): Promise<void> {
+  await ctx.store.db.transaction((tx) =>
+    setUi(tx, sessionId, { rest: startRestTimer(restSec, ctx.now().getTime()) }),
+  );
+  ctx.store.bus.emit('sync');
+}
+
 export async function skipRest(ctx: ActionContext, sessionId: string): Promise<void> {
   await ctx.store.db.transaction((tx) => setUi(tx, sessionId, { rest: null }));
   ctx.store.bus.emit('sync');

@@ -1,0 +1,20 @@
+# Скопируй в .dev.vars для `wrangler dev`. Настоящие значения не коммить.
+# В облаке секреты задаются командой `wrangler secret put <ИМЯ> [--env staging|production]`.
+
+# Ключ подписи токенов доступа: не меньше 32 случайных байт, например `openssl rand -base64 48`.
+AUTH_SECRET=
+
+# Ключ Gemini API (aistudio.google.com). Без него функции ИИ отвечают AI_UNAVAILABLE.
+GEMINI_API_KEY=
+
+# Необязательно: Cloudflare AI Gateway для Gemini
+# (https://gateway.ai.cloudflare.com/v1/<account>/<gateway>/google-ai-studio).
+GEMINI_BASE_URL=
+
+# Необязательно: модели по задачам (иначе gemini-flash-latest). Также настраиваются в админ-панели.
+GEMINI_MODEL_CHAT=
+GEMINI_MODEL_VISION=
+
+# Несекретные переменные (APP_ENV, CORS_ORIGINS, GOOGLE_CLIENT_IDS, сроки токенов, OFF_*)
+# заданы в wrangler.jsonc отдельно для development, staging и production.
+# Лимиты и бюджеты ИИ хранятся в базе и меняются в админ-панели (раздел «ИИ»), а не в переменных.

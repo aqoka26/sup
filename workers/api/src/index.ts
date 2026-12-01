@@ -13,6 +13,13 @@ export default {
   async scheduled(controller: ScheduledController, env: Env): Promise<void> {
     const now = new Date(controller.scheduledTime);
     await sendWeeklyReports(env, now.getTime());
+    // Отметка для панели «Состояние системы».
+    await env.DB.prepare(
+      `INSERT INTO app_configurations (key, value_json, updated_at) VALUES ('system.last_cron', ?, ?)
+       ON CONFLICT (key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`,
+    )
+      .bind(JSON.stringify({ at: now.toISOString(), cron: controller.cron }), now.toISOString())
+      .run();
     if (now.getUTCHours() !== 3) return;
     const nowIso = now.toISOString();
     const windowCutoff = Math.floor(now.getTime() / 1000) - 86_400;
@@ -23,6 +30,9 @@ export default {
         'DELETE FROM sessions WHERE expires_at < ? OR (revoked_at IS NOT NULL AND revoked_at < ?)',
       ).bind(nowIso, new Date(now.getTime() - 30 * 86_400_000).toISOString()),
       env.DB.prepare('DELETE FROM auth_tokens WHERE expires_at < ?').bind(nowIso),
+      env.DB.prepare('DELETE FROM error_logs WHERE created_at < ?').bind(
+        new Date(now.getTime() - 30 * 86_400_000).toISOString(),
+      ),
     ]);
   },
 } satisfies ExportedHandler<Env>;

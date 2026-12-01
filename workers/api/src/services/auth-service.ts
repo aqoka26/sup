@@ -88,6 +88,8 @@ export class AuthService {
     } else {
       await this.sessions.create(record);
     }
+    // Вход и обновление токена (каждые ~15 минут) — отметка активности для метрик панели.
+    await this.users.touchLastSeen(user.id);
     const isGuest = user.is_guest === 1;
     const accessToken = await signAccessToken(this.env, {
       sub: user.id,

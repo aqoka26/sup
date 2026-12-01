@@ -1,3 +1,4 @@
+import type { PromptOverrides } from './prompt-store';
 import { VIDEO_TECHNIQUE_ANALYZER } from '@volt/prompts';
 import { techniqueResultSchema, type TechniqueResult } from '@volt/validation';
 import { ApiError } from '../errors';
@@ -128,6 +129,7 @@ export function normalizeTechnique(raw: unknown, selected: string | null): Techn
 export async function analyzeTechniqueVideo(opts: {
   client: GeminiClient;
   models: string[];
+  prompts?: PromptOverrides;
   fileUri: string;
   mimeType: string;
   exercise: string | null;
@@ -143,7 +145,7 @@ export async function analyzeTechniqueVideo(opts: {
   const out = await generateStructured({
     client: opts.client,
     models: opts.models,
-    system: VIDEO_TECHNIQUE_ANALYZER,
+    system: opts.prompts?.VIDEO_TECHNIQUE_ANALYZER ?? VIDEO_TECHNIQUE_ANALYZER,
     parts: [
       { fileData: { mimeType: opts.mimeType, fileUri: opts.fileUri } },
       {

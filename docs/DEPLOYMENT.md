@@ -49,9 +49,22 @@ curl https://volt-fit-api-staging.<subdomain>.workers.dev/api/v1/health
 Перед миграцией production — резервная копия: `wrangler d1 export volt-fit-db-production --remote --output backup.sql`.
 Откат D1 — Time Travel: `wrangler d1 time-travel restore volt-fit-db-production --timestamp <ISO>`.
 
+### Админ-панель
+
+Статический SPA на Cloudflare Workers Assets (`apps/admin/wrangler.jsonc`, воркер `volt-fit-admin`):
+
+```bash
+cd apps/admin
+VITE_API_URL=https://<api-host>/api/v1 pnpm build && npx wrangler deploy
+```
+
+Адрес панели нужно добавить в `CORS_ORIGINS` API и в `connect-src` файла `apps/admin/public/_headers`.
+Первого владельца назначают один раз командой `wrangler d1 execute … INSERT INTO user_roles (user_id, role, created_at)`;
+при первом входе панель попросит включить двухфакторную защиту.
+
 ## 4. CI
 
-- `.github/workflows/ci.yml` — lint, формат, типы, миграции, тесты, `pnpm audit` на каждый PR.
+- `.github/workflows/ci.yml` — lint, формат, типы, миграции, тесты, сборка админ-панели и JS-бандла Android, `pnpm audit` на каждый PR.
 - `.github/workflows/deploy-staging.yml` — только вручную; нужны секреты репозитория `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`.
 - Production-деплой автоматически не выполняется.
 

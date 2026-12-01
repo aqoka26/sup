@@ -1,3 +1,4 @@
+import type { PromptOverrides } from './prompt-store';
 import { addDays } from '@volt/calculations';
 import { contextBlock, PROGRESS_ANALYZER } from '@volt/prompts';
 import { progressReportSchema, type ProgressReport } from '@volt/validation';
@@ -283,13 +284,14 @@ export function normalizeProgress(raw: unknown, data: ProgressData): ProgressRep
 export async function analyzeProgress(opts: {
   client: GeminiClient;
   models: string[];
+  prompts?: PromptOverrides;
   context: CoachContext;
   data: ProgressData;
 }): Promise<ProgressReportResult & { usage: UsageMetadata | undefined }> {
   const out = await generateStructured({
     client: opts.client,
     models: opts.models,
-    system: `${PROGRESS_ANALYZER}\n\n${contextBlock(opts.context)}`,
+    system: `${opts.prompts?.PROGRESS_ANALYZER ?? PROGRESS_ANALYZER}\n\n${contextBlock(opts.context)}`,
     parts: [
       {
         text: `Агрегаты за период (данные, посчитаны сервером): ${JSON.stringify(opts.data)}

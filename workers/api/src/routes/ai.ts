@@ -40,6 +40,7 @@ import {
 import type { ProposalRef } from '../ai/tools';
 import { analyzeFridge } from '../ai/fridge';
 import { analyzeProgress, buildProgressData } from '../ai/progress';
+import { activePrompts, type PromptOverrides } from '../ai/prompt-store';
 import { advanceJob, cancelJob, createVideoJob, listJobs } from '../ai/jobs';
 import { MAX_VIDEO_BYTES, VIDEO_MIME } from '../ai/video';
 import { MAX_VOICE_BYTES, parseVoiceCommand, VOICE_MIME } from '../ai/voice';
@@ -161,7 +162,7 @@ async function streamReply(c: Context<AppEnv>, conversationId: string, userMessa
       const outcome = await runCoachTurn({
         client,
         models: [...new Set([choice.model, ...FALLBACK_CHAT_MODELS])],
-        system: `${FITNESS_COACH}\n\n${contextBlock(context)}`,
+        system: `${(await activePrompts(db)).FITNESS_COACH ?? FITNESS_COACH}\n\n${contextBlock(context)}`,
         contents: historyContents(history),
         toolCtx: {
           db,
@@ -283,6 +284,7 @@ async function runAiTask<T>(
     client: GeminiClient;
     models: string[];
     context: CoachContext;
+    prompts: PromptOverrides;
   }) => Promise<T & { usage: UsageMetadata | undefined }>,
 ): Promise<T> {
   const db = c.env.DB;
@@ -307,6 +309,7 @@ async function runAiTask<T>(
       client,
       models: [...new Set([choice.model, ...FALLBACK_CHAT_MODELS])],
       context,
+      prompts: await activePrompts(db),
     });
     await commitUsage(db, reservation, out.usage, choice, new Date());
     const { usage: _usage, ...rest } = out;
@@ -571,6 +574,7 @@ export const aiRoutes = new Hono<AppEnv>()
     );
     try {
       const out = await analyzeFoodImage({
+        prompts: await activePrompts(db),
         client,
         models: [...new Set([choice.model, ...FALLBACK_CHAT_MODELS])],
         image,
@@ -610,7 +614,14 @@ export const aiRoutes = new Hono<AppEnv>()
       throw new ApiError('VALIDATION_ERROR', 'Некорректный контекст экрана');
     }
     const result = await runAiTask(c, 'voice_parse', 'structured', (a) =>
-      parseVoiceCommand({ client: a.client, models: a.models, audio, mimeType: mime, screen }),
+      parseVoiceCommand({
+        client: a.client,
+        models: a.models,
+        prompts: a.prompts,
+        audio,
+        mimeType: mime,
+        screen,
+      }),
     );
     return c.json(result.command);
   })
@@ -674,6 +685,7 @@ export const aiRoutes = new Hono<AppEnv>()
     const userId = c.get('user').id;
     try {
       const job = await advanceJob({
+        prompts: await activePrompts(db),
         db,
         client: GeminiClient.fromEnv(c.env),
         userId,

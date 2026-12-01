@@ -1,3 +1,4 @@
+import type { PromptOverrides } from './prompt-store';
 import {
   availableEquipment,
   deviation,
@@ -157,6 +158,7 @@ export function validateProgram(
 export async function generateProgram(opts: {
   client: GeminiClient;
   models: string[];
+  prompts?: PromptOverrides;
   context: CoachContext;
   candidates: CandidateExercise[];
   request: { daysPerWeek?: number; sessionMin?: number; goalType?: string; wishes?: string };
@@ -191,7 +193,7 @@ export async function generateProgram(opts: {
   const out = await generateStructured({
     client: opts.client,
     models: opts.models,
-    system: `${WORKOUT_PLAN_GENERATOR}\n\n${contextBlock(opts.context)}`,
+    system: `${opts.prompts?.WORKOUT_PLAN_GENERATOR ?? WORKOUT_PLAN_GENERATOR}\n\n${contextBlock(opts.context)}`,
     parts: [{ text: `Задание (данные):\n${JSON.stringify(task)}\nДней в программе: ${days}.` }],
     schema: PROGRAM_RESPONSE_SCHEMA,
     temperature: 0.4,
@@ -294,6 +296,7 @@ export function validateMealPlan(
 export async function generateMealPlan(opts: {
   client: GeminiClient;
   models: string[];
+  prompts?: PromptOverrides;
   context: CoachContext;
   request: { days: number; mealsPerDay?: number; wishes?: string };
 }): Promise<MealPlanResult & { usage: UsageMetadata | undefined; model: string }> {
@@ -306,7 +309,7 @@ export async function generateMealPlan(opts: {
   const out = await generateStructured({
     client: opts.client,
     models: opts.models,
-    system: `${MEAL_PLAN_GENERATOR}\n\n${contextBlock(opts.context)}`,
+    system: `${opts.prompts?.MEAL_PLAN_GENERATOR ?? MEAL_PLAN_GENERATOR}\n\n${contextBlock(opts.context)}`,
     parts: [{ text: `Задание (данные):\n${JSON.stringify(task)}` }],
     schema: MEAL_PLAN_RESPONSE_SCHEMA,
     temperature: 0.5,

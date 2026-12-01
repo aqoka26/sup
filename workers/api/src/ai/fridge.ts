@@ -1,3 +1,4 @@
+import type { PromptOverrides } from './prompt-store';
 import { contextBlock, FRIDGE_ANALYZER } from '@volt/prompts';
 import { fridgeResultSchema, type FridgeRecipe, type FridgeResult } from '@volt/validation';
 import { ApiError } from '../errors';
@@ -111,6 +112,7 @@ export function validateFridge(
 export async function analyzeFridge(opts: {
   client: GeminiClient;
   models: string[];
+  prompts?: PromptOverrides;
   context: CoachContext;
   image: { bytes: Uint8Array; mimeType: string } | null;
   products: string[] | null;
@@ -134,7 +136,7 @@ ${opts.image ? 'Перечисли видимые продукты.' : 'Прод
   const out = await generateStructured({
     client: opts.client,
     models: opts.models,
-    system: `${FRIDGE_ANALYZER}\n\n${contextBlock(opts.context)}`,
+    system: `${opts.prompts?.FRIDGE_ANALYZER ?? FRIDGE_ANALYZER}\n\n${contextBlock(opts.context)}`,
     parts,
     schema: FRIDGE_RESPONSE_SCHEMA,
     temperature: 0.4,

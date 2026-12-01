@@ -89,8 +89,9 @@ export class SessionsRepository {
         .bind(now, next.id, now, oldId),
       this.db
         .prepare(
-          `INSERT INTO sessions (id, user_id, refresh_token_hash, family_id, device_name, platform, created_at, last_used_at, expires_at)
-           SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE changes() = 1`,
+          // Отметка двухфакторной проверки переходит в новую сессию той же цепочки (срок — от исходной).
+          `INSERT INTO sessions (id, user_id, refresh_token_hash, family_id, device_name, platform, created_at, last_used_at, expires_at, mfa_verified_at)
+           SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT mfa_verified_at FROM sessions WHERE id = ?) WHERE changes() = 1`,
         )
         .bind(
           next.id,
@@ -102,6 +103,7 @@ export class SessionsRepository {
           now,
           now,
           next.expiresAt,
+          oldId,
         ),
     ]);
     return (revoke?.meta.changes ?? 0) === 1;

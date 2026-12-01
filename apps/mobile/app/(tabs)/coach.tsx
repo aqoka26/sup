@@ -5,6 +5,7 @@ import { describeError } from '../../src/core/api/client';
 import { CoachApi, type AiStatus, type Conversation } from '../../src/core/ai/coach';
 import { useAccount } from '../../src/state/AppProvider';
 import { Button, Card, ErrorText, Row, Screen } from '../../src/ui/components';
+import { VoicePanel } from '../../src/ui/VoicePanel';
 import { colors, radii, spacing, t } from '../../src/ui/theme';
 
 const dateFmt = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short' });
@@ -134,6 +135,7 @@ export default function Coach() {
         </Card>
       ) : null}
       <Button label="Новый диалог" onPress={() => openChat('new')} />
+      <VoicePanel />
       <Text style={t.caption}>
         Запросов сегодня: {status.usage.used} из {status.usage.limit}
       </Text>

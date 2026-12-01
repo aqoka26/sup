@@ -33,6 +33,7 @@ import {
 import { useAccount, useLiveQuery } from '../../src/state/AppProvider';
 import { Button, Card, Chips, ErrorText, Row, Screen } from '../../src/ui/components';
 import { formatSetTarget, PROGRESSION_TEXT } from '../../src/ui/labels';
+import { VoicePanel } from '../../src/ui/VoicePanel';
 import { colors, radii, spacing, t } from '../../src/ui/theme';
 
 function useNow(intervalMs: number, active: boolean): number {
@@ -143,6 +144,15 @@ export default function WorkoutScreen() {
         {summary.tonnageKg ? ` · тоннаж ${Math.round(summary.tonnageKg)} кг` : ''}
       </Text>
       <ErrorText>{error}</ErrorText>
+      {active && !account.user.isGuest ? (
+        <VoicePanel
+          workout={w}
+          names={
+            new Map([...data.exercises].map(([exId, ex]) => [exId, ex.nameRu] as [string, string]))
+          }
+          onFinishRequested={() => setFinishing(true)}
+        />
+      ) : null}
 
       {active && w.rest && (restLeft > 0 || w.rest.pausedRemainingMs) ? (
         <View

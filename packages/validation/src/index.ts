@@ -552,7 +552,15 @@ export const aiProgramDraftSchema = z.object({
   name: z.string().trim().min(1).max(120),
   description: z.string().trim().max(600).nullable(),
   goalType: z.enum(GOAL_TYPES),
-  splitType: z.enum(['full_body', 'upper_lower', 'push_pull_legs', 'body_part', 'home', 'strength', 'custom']),
+  splitType: z.enum([
+    'full_body',
+    'upper_lower',
+    'push_pull_legs',
+    'body_part',
+    'home',
+    'strength',
+    'custom',
+  ]),
   durationWeeks: z.number().int().min(1).max(16),
   level: z.enum(['beginner', 'intermediate', 'advanced']),
   days: z
@@ -596,7 +604,12 @@ export const aiMealPlanSchema = z.object({
               meal: z.enum(['breakfast', 'lunch', 'dinner', 'snack']),
               name: z.string().trim().min(1).max(120),
               ingredients: z
-                .array(z.object({ name: z.string().trim().min(1).max(80), grams: z.number().min(1).max(2000) }))
+                .array(
+                  z.object({
+                    name: z.string().trim().min(1).max(80),
+                    grams: z.number().min(1).max(2000),
+                  }),
+                )
                 .min(1)
                 .max(15),
               ...planMacros,
@@ -619,3 +632,32 @@ export const aiMealPlanRequestSchema = z.object({
   mealsPerDay: z.number().int().min(2).max(6).optional(),
   wishes: z.string().trim().max(500).optional(),
 });
+
+// ───────────────────────── Голосовые команды ─────────────────────────
+
+export const VOICE_COMMANDS = [
+  'log_set',
+  'log_water',
+  'log_food',
+  'start_rest',
+  'next_exercise',
+  'finish_workout',
+  'question',
+  'unknown',
+] as const;
+
+export const voiceCommandSchema = z.object({
+  command: z.enum(VOICE_COMMANDS),
+  transcript: z.string().trim().max(500),
+  exercise: z.string().trim().max(120).nullable(),
+  weightKg: z.number().min(0).max(500).nullable(),
+  reps: z.number().int().min(1).max(100).nullable(),
+  restSec: z.number().int().min(5).max(900).nullable(),
+  waterMl: z.number().int().min(10).max(3000).nullable(),
+  food: z.string().trim().max(120).nullable(),
+  amountG: z.number().min(1).max(3000).nullable(),
+  needsClarification: z.boolean(),
+  clarificationQuestion: z.string().trim().max(200).nullable(),
+  needsConfirmation: z.boolean(),
+});
+export type VoiceCommand = z.infer<typeof voiceCommandSchema>;

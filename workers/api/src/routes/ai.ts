@@ -36,6 +36,7 @@ import {
   type UsageMetadata,
 } from '../ai/gemini';
 import type { ProposalRef } from '../ai/tools';
+import { MAX_VOICE_BYTES, parseVoiceCommand, VOICE_MIME } from '../ai/voice';
 import { analyzeFoodImage, MAX_VISION_BYTES, VISION_MIME, type VisionMode } from '../ai/vision';
 import type { AppEnv } from '../env';
 import { ApiError } from '../errors';
@@ -577,6 +578,35 @@ export const aiRoutes = new Hono<AppEnv>()
       await releaseUsage(db, reservation, new Date());
       throw toApiError(err, c.env.APP_ENV === 'development');
     }
+  })
+
+  /**
+   * Голосовая команда: тело — короткая запись (AAC и др., до 1 МБ), заголовок X-Voice-Screen —
+   * состояние экрана в JSON (URL-кодированное). Ответ — разобранная команда; запись данных
+   * выполняет приложение только после подтверждения пользователем. Аудио не сохраняется.
+   */
+  .post('/voice', rateLimit('ai-voice', 20, 60, byUser), async (c) => {
+    const mime = (c.req.header('Content-Type') ?? '').split(';')[0]!.trim().toLowerCase();
+    if (!VOICE_MIME.has(mime))
+      throw new ApiError('VALIDATION_ERROR', 'Неподдерживаемый формат записи');
+    if (Number(c.req.header('Content-Length') ?? '0') > MAX_VOICE_BYTES)
+      throw new ApiError('PAYLOAD_TOO_LARGE');
+    const audio = new Uint8Array(await c.req.arrayBuffer());
+    if (audio.byteLength > MAX_VOICE_BYTES) throw new ApiError('PAYLOAD_TOO_LARGE');
+    if (audio.byteLength < 200) throw new ApiError('VALIDATION_ERROR', 'Запись слишком короткая');
+    const rawScreen = c.req.header('X-Voice-Screen') ?? '';
+    if (rawScreen.length > 4000)
+      throw new ApiError('VALIDATION_ERROR', 'Слишком большой контекст экрана');
+    let screen: unknown = null;
+    try {
+      screen = rawScreen ? (JSON.parse(decodeURIComponent(rawScreen)) as unknown) : null;
+    } catch {
+      throw new ApiError('VALIDATION_ERROR', 'Некорректный контекст экрана');
+    }
+    const result = await runAiTask(c, 'voice_parse', 'structured', (a) =>
+      parseVoiceCommand({ client: a.client, models: a.models, audio, mimeType: mime, screen }),
+    );
+    return c.json(result.command);
   })
 
   // ── Генераторы программ и меню ─────────────────────────────────────────────

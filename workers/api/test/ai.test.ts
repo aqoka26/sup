@@ -727,3 +727,81 @@ describe('workout and meal plan generators', () => {
     expect(allergic.json.error.message).toContain('арахис');
   });
 });
+
+describe('voice commands', () => {
+  const cmd = (over: Record<string, unknown> = {}) => ({
+    command: 'log_set',
+    transcript: 'жим 80 на 8',
+    exercise: 'Жим штанги лёжа',
+    weightKg: 80,
+    reps: 8,
+    restSec: null,
+    waterMl: null,
+    food: null,
+    amountG: null,
+    needsClarification: false,
+    clarificationQuestion: null,
+    needsConfirmation: false,
+    ...over,
+  });
+  async function voice(token: string, body: BodyInit, type = 'audio/aac', screen?: unknown) {
+    const worker = (exports as unknown as { default: Fetcher }).default;
+    const res = await worker.fetch(
+      new Request(`${API}/ai/voice`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': type,
+          'CF-Connecting-IP': '203.0.113.201',
+          ...(screen ? { 'X-Voice-Screen': encodeURIComponent(JSON.stringify(screen)) } : {}),
+        },
+        body,
+      }),
+    );
+    return { status: res.status, json: (await res.json()) as Record<string, unknown> };
+  }
+  const audio = new Uint8Array(4096).fill(3);
+
+  it('parses audio into a command that always needs confirmation for writes', async () => {
+    const u = await readyUser();
+    let n = 0;
+    const requests = fakeGemini(() =>
+      Response.json({
+        candidates: [
+          {
+            content: {
+              role: 'model',
+              parts: [{ text: JSON.stringify(n++ === 0 ? cmd() : cmd({ reps: null })) }],
+            },
+          },
+        ],
+      }),
+    );
+    const r = await voice(u.accessToken, audio, 'audio/aac', { screen: 'workout', current: 'Жим' });
+    expect(r.status).toBe(200);
+    expect(r.json).toMatchObject({
+      command: 'log_set',
+      weightKg: 80,
+      reps: 8,
+      needsConfirmation: true,
+      needsClarification: false,
+    });
+    const parts = (
+      requests[0]!.body as { contents: { parts: Record<string, { mimeType?: string }>[] }[] }
+    ).contents[0]!.parts;
+    expect(parts[0]!.inlineData).toMatchObject({ mimeType: 'audio/aac' });
+    expect(JSON.stringify(parts[1])).toContain('workout');
+
+    const missing = await voice(u.accessToken, audio);
+    expect(missing.json).toMatchObject({ needsClarification: true });
+    expect(typeof missing.json.clarificationQuestion).toBe('string');
+  });
+
+  it('rejects unsupported or empty recordings without calling the model', async () => {
+    const u = await readyUser();
+    const requests = fakeGemini(() => new Response('{}'));
+    expect((await voice(u.accessToken, audio, 'video/mp4')).status).toBe(400);
+    expect((await voice(u.accessToken, new Uint8Array(10))).status).toBe(400);
+    expect(requests).toHaveLength(0);
+  });
+});

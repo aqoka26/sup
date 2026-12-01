@@ -1,3 +1,4 @@
+import { LEGAL_VERSION } from '@volt/validation';
 import { toLocalDate } from '@volt/calculations';
 import * as Crypto from 'expo-crypto';
 import { fetch as expoFetch } from 'expo/fetch';
@@ -88,6 +89,8 @@ const api = new ApiClient({
 const session = new SessionManager(api, secureStore, {
   platform: Platform.OS === 'ios' ? 'ios' : Platform.OS === 'web' ? 'web' : 'android',
   deviceName: `${Platform.OS} ${String(Platform.Version)}`,
+  // Вход возможен только после экрана приветствия, где показаны условия и политика.
+  acceptedTerms: LEGAL_VERSION,
 });
 
 export function AppProvider({ children }: { children: ReactNode }) {

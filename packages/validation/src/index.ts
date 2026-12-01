@@ -32,9 +32,16 @@ export const passwordSchema = z
 
 export const emailSchema = z.string().trim().toLowerCase().pipe(z.email().max(254));
 
+/** Версия условий использования и политики конфиденциальности, которые пользователь принял при входе. */
+export const LEGAL_VERSION = '1.0';
+
 export const deviceInfoSchema = z.object({
   deviceName: shortText(80).optional(),
   platform: z.enum(['android', 'ios', 'web']).optional(),
+  acceptedTerms: z
+    .string()
+    .regex(/^\d{1,3}\.\d{1,3}$/)
+    .optional(),
 });
 
 export const googleSignInSchema = deviceInfoSchema.extend({

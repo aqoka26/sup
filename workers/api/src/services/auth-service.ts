@@ -19,6 +19,8 @@ import { addSecondsIso } from '../lib/time';
 export interface DeviceInfo {
   deviceName?: string | undefined;
   platform?: 'android' | 'ios' | 'web' | undefined;
+  /** Версия принятых условий и политики конфиденциальности (только при входе и регистрации). */
+  acceptedTerms?: string | undefined;
 }
 
 export interface SessionTokens {
@@ -59,6 +61,21 @@ export class AuthService {
       throw new ApiError('FORBIDDEN', 'Аккаунт находится в процессе удаления');
   }
 
+  /** Согласие с условиями и политикой: новая запись только для новой версии документов. */
+  private async recordLegalAcceptance(userId: string, version: string): Promise<void> {
+    const now = new Date().toISOString();
+    await this.env.DB.batch(
+      (['terms', 'privacy_policy'] as const).map((type) =>
+        this.env.DB.prepare(
+          `INSERT INTO user_consents (id, user_id, consent_type, granted, document_version, created_at)
+           SELECT ?, ?, ?, 1, ?, ?
+           WHERE NOT EXISTS (SELECT 1 FROM user_consents
+                             WHERE user_id = ? AND consent_type = ? AND document_version = ? AND granted = 1)`,
+        ).bind(crypto.randomUUID(), userId, type, version, now, userId, type, version),
+      ),
+    );
+  }
+
   private async issue(
     user: UserRow,
     device: DeviceInfo,
@@ -90,6 +107,7 @@ export class AuthService {
     }
     // Вход и обновление токена (каждые ~15 минут) — отметка активности для метрик панели.
     await this.users.touchLastSeen(user.id);
+    if (device.acceptedTerms) await this.recordLegalAcceptance(user.id, device.acceptedTerms);
     const isGuest = user.is_guest === 1;
     const accessToken = await signAccessToken(this.env, {
       sub: user.id,

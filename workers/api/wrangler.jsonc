@@ -12,7 +12,7 @@
     // Comma-separated OAuth client IDs (Android, iOS, Web) accepted as `aud` of Google ID tokens.
     "GOOGLE_CLIENT_IDS": "",
     // Comma-separated web origins allowed by CORS (admin panel, website). Mobile apps do not need CORS.
-    "CORS_ORIGINS": "http://localhost:5173,https://volt-fit-admin.aqoka26.workers.dev",
+    "CORS_ORIGINS": "http://localhost:5173,https://volt-fit-admin.aqoka26.workers.dev,https://volt-fit-site.aqoka26.workers.dev",
     "ACCESS_TOKEN_TTL_SEC": "900",
     "REFRESH_TOKEN_TTL_DAYS": "60",
     // Open Food Facts требует User-Agent «Приложение/версия (контакт)».

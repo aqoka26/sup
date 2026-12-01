@@ -1,0 +1,55 @@
+<!-- title: Поддержка | description: Сообщить об ошибке, предложить идею или задать вопрос команде VOLT FIT AI. | nav: Поддержка -->
+<h1>Поддержка</h1>
+<p class="lead">
+  Расскажи об ошибке, предложи идею или задай вопрос. Ответим на email, который ты укажешь.
+</p>
+
+<form class="box" data-support="other">
+  <label>
+    Тема
+    <select name="kind">
+      <option value="bug">Ошибка в приложении</option>
+      <option value="feature">Предложение</option>
+      <option value="content">Неточность в упражнении, продукте или рецепте</option>
+      <option value="other" selected>Другое</option>
+    </select>
+  </label>
+  <label>
+    Email для ответа
+    <input type="email" name="contactEmail" autocomplete="email" required maxlength="254" />
+  </label>
+  <label>
+    Сообщение
+    <textarea
+      name="message"
+      required
+      maxlength="5000"
+      placeholder="Что произошло, на каком экране, какая версия Android"
+    ></textarea>
+  </label>
+  <label class="hp" aria-hidden="true">
+    Не заполняй это поле
+    <input type="text" name="website" tabindex="-1" autocomplete="off" />
+  </label>
+  <button class="btn" type="submit">Отправить</button>
+  <p class="status" role="status" hidden></p>
+  <p class="muted">
+    Не присылай пароли, медицинские документы и фото тела. Как мы обрабатываем обращения — в
+    <a href="/privacy#support">политике конфиденциальности</a>.
+  </p>
+</form>
+
+<h2>Частые вопросы</h2>
+<h3>Нужен ли интернет?</h3>
+<p>
+  Нет для дневников и тренировок. Интернет нужен для синхронизации, поиска по штрихкоду в Open Food
+  Facts и функций ИИ.
+</p>
+<h3>Как выгрузить свои данные?</h3>
+<p>
+  В приложении: Профиль → Экспорт и импорт. Доступны JSON (все данные) и CSV (таблицы по разделам).
+</p>
+<h3>Как удалить аккаунт?</h3>
+<p>В приложении: Профиль → Удалить аккаунт, или <a href="/delete-account">на этой странице</a>.</p>
+<h3>Почему ИИ ответил с ошибкой?</h3>
+<p>ИИ может ошибаться. Перепроверяй числа и не используй советы ИИ вместо консультации врача.</p>

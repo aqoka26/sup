@@ -37,6 +37,8 @@ export interface SecureKeyValue {
 export interface DeviceInfo {
   deviceName?: string;
   platform?: 'android' | 'ios' | 'web';
+  /** Версия принятых условий и политики; сервер записывает согласие при входе и регистрации. */
+  acceptedTerms?: string;
 }
 
 const STORAGE_KEY = 'volt.session.v1';

@@ -1,7 +1,8 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Linking, StyleSheet, Text, View } from 'react-native';
 import { describeError } from '../src/core/api/client';
+import { SITE_LINKS } from '../src/platform/config';
 import { useApp } from '../src/state/AppProvider';
 import { Button, ErrorText, Screen } from '../src/ui/components';
 import { colors, spacing, t } from '../src/ui/theme';
@@ -44,7 +45,24 @@ export default function Welcome() {
           disabled={busy}
         />
         <Text style={t.caption}>
-          Рекомендации приложения не заменяют консультацию врача. Для первого входа нужен интернет.
+          Продолжая, ты принимаешь{' '}
+          <Text
+            accessibilityRole="link"
+            style={styles.link}
+            onPress={() => void Linking.openURL(SITE_LINKS.terms)}
+          >
+            условия использования
+          </Text>{' '}
+          и{' '}
+          <Text
+            accessibilityRole="link"
+            style={styles.link}
+            onPress={() => void Linking.openURL(SITE_LINKS.privacy)}
+          >
+            политику конфиденциальности
+          </Text>
+          . Рекомендации приложения не заменяют консультацию врача. Для первого входа нужен
+          интернет.
         </Text>
       </View>
     </Screen>
@@ -54,4 +72,5 @@ export default function Welcome() {
 const styles = StyleSheet.create({
   hero: { flex: 1, justifyContent: 'center', gap: spacing.md },
   actions: { gap: spacing.sm },
+  link: { color: colors.primary, textDecorationLine: 'underline' },
 });

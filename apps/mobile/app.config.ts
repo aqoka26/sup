@@ -5,6 +5,7 @@ import type { ConfigContext, ExpoConfig } from 'expo/config';
  * Секретов в приложении нет — только публичный адрес сервера.
  */
 const DEFAULT_API_URL = 'https://volt-fit-api.aqoka26.workers.dev/api/v1';
+const DEFAULT_SITE_URL = 'https://volt-fit-site.aqoka26.workers.dev';
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
@@ -97,5 +98,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   experiments: { typedRoutes: true },
   extra: {
     apiUrl: process.env.EXPO_PUBLIC_API_URL ?? DEFAULT_API_URL,
+    siteUrl: process.env.EXPO_PUBLIC_SITE_URL ?? DEFAULT_SITE_URL,
   },
 });

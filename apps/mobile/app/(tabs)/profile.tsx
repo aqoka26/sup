@@ -1,10 +1,11 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Text } from 'react-native';
+import { Alert, Linking, Text } from 'react-native';
 import { describeError } from '../../src/core/api/client';
 import { bmiCategory, calculateBmi, measurementSeries, summarizeSeries } from '@volt/calculations';
 import { getActiveGoal, getProfile } from '../../src/core/data/queries';
 import { listMeasurementsSince } from '../../src/core/progress/measurements';
+import { SITE_LINKS } from '../../src/platform/config';
 import { useApp, useAccount, useLiveQuery } from '../../src/state/AppProvider';
 import { Button, Card, ErrorText, Row, Screen } from '../../src/ui/components';
 import { ACTIVITY_LABELS, GOAL_LABELS } from '../../src/ui/labels';
@@ -230,11 +231,27 @@ export default function Profile() {
         ) : null}
       </Card>
 
+      <Card title="Документы и поддержка">
+        <Button
+          kind="secondary"
+          label="Политика конфиденциальности"
+          onPress={() => void Linking.openURL(SITE_LINKS.privacy)}
+        />
+        <Button
+          kind="secondary"
+          label="Условия использования"
+          onPress={() => void Linking.openURL(SITE_LINKS.terms)}
+        />
+        <Button
+          kind="secondary"
+          label="Написать в поддержку"
+          onPress={() => void Linking.openURL(SITE_LINKS.support)}
+        />
+      </Card>
+
       <ErrorText>{error}</ErrorText>
       <Button kind="secondary" label="Выйти" onPress={confirmSignOut} />
-      {!user.isGuest ? (
-        <Button kind="danger" label="Удалить аккаунт" onPress={confirmDelete} />
-      ) : null}
+      <Button kind="danger" label="Удалить аккаунт" onPress={confirmDelete} />
     </Screen>
   );
 }

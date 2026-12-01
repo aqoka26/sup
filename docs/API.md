@@ -208,6 +208,14 @@ Expo Push Service: cron раз в час проверяет день и час �
 | `GET /admin/ai/settings`; `PUT /admin/ai/models/:task`; `PUT /admin/ai/limits`; `PUT /admin/ai/kill-switch`; `PUT /admin/ai/global-budget`; `GET /admin/ai/usage?days`                                             | admin             | модели и цены (микродоллары за 1 млн токенов), лимиты по умолчанию, аварийное отключение, расход                      |
 | `GET /admin/ai/prompts[/:key]`; `POST /admin/ai/prompts/:key` `{content}`; `POST …/:key/activate` `{version \| null}`; `POST …/:key/test` `{content?, input}`                                                      | admin             | версии системных промптов: новая версия неактивна, проверка без данных пользователей, включение и откат к встроенному |
 
+## Публичные маршруты (этап 7)
+
+- `POST /public/support` `{kind: bug|feature|content|account_deletion|other, message, contactEmail?}` — обращение
+  в поддержку и запрос удаления без входа. Без токена нужен `contactEmail`; с токеном обращение привязывается к
+  пользователю. 5 запросов в час с IP, скрытое поле `website` отсекает ботов (ответ 202 без записи).
+- Вход и регистрация принимают `acceptedTerms` (версия документов, например `1.0`): сервер один раз записывает
+  согласия `terms` и `privacy_policy` с этой версией.
+
 ## Запланировано
 
 Маршруты из спецификации (`/exercises`, `/workout-programs`, `/products/*`, `/nutrition/*`, `/recipes`,

@@ -73,6 +73,7 @@ function Navigator() {
       <Stack.Screen name="recovery" options={{ title: 'Восстановление' }} />
       <Stack.Screen name="coach/[id]" options={{ title: 'Диалог' }} />
       <Stack.Screen name="coach/memory" options={{ title: 'Память и согласия' }} />
+      <Stack.Screen name="coach/technique" options={{ title: 'Разбор техники' }} />
     </Stack>
   );
 }

@@ -326,6 +326,16 @@ function ExerciseCard({
             label="+ подход"
             onPress={() => run(() => addSet(account.actions, se.id))}
           />
+          {!account.user.isGuest ? (
+            <Button
+              compact
+              kind="ghost"
+              label="Техника"
+              onPress={() =>
+                router.push({ pathname: '/coach/technique', params: { exerciseId: se.exerciseId } })
+              }
+            />
+          ) : null}
           {!anyDone && ex?.alternativeIds.length ? (
             <Button
               compact

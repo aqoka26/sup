@@ -661,3 +661,35 @@ export const voiceCommandSchema = z.object({
   needsConfirmation: z.boolean(),
 });
 export type VoiceCommand = z.infer<typeof voiceCommandSchema>;
+
+// ───────────────────────── Анализ техники по видео ─────────────────────────
+
+export const TECHNIQUE_CONFIDENCE = ['high', 'medium', 'low', 'insufficient'] as const;
+
+export const techniqueIssueSchema = z.object({
+  title: z.string().trim().min(1).max(120),
+  description: z.string().trim().max(600),
+  /** Момент на видео («0:05–0:08»), если модель его указала. */
+  timestamp: z.string().trim().max(40).nullable(),
+  severity: z.enum(['minor', 'moderate', 'major']),
+});
+
+export const techniqueResultSchema = z.object({
+  exercise: z.string().trim().max(120).nullable(),
+  /** Совпадает ли видимое упражнение с выбранным пользователем; null — упражнение не выбрано. */
+  matchesSelected: z.boolean().nullable(),
+  videoQuality: z.object({
+    rating: z.enum(['good', 'acceptable', 'poor']),
+    issues: z.array(z.string().trim().max(200)).max(10),
+  }),
+  observations: z.array(z.string().trim().max(400)).max(15),
+  possibleErrors: z.array(techniqueIssueSchema).max(10),
+  recommendations: z.array(z.string().trim().max(400)).max(10),
+  limitations: z.array(z.string().trim().max(300)).max(10),
+  confidence: z.enum(TECHNIQUE_CONFIDENCE),
+  reshootNeeded: z.boolean(),
+  reshootTips: z.array(z.string().trim().max(300)).max(8),
+});
+export type TechniqueResult = z.infer<typeof techniqueResultSchema>;
+
+export const AI_JOB_STATUSES = ['queued', 'running', 'succeeded', 'failed', 'cancelled'] as const;

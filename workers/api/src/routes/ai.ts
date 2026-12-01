@@ -36,6 +36,8 @@ import {
   type UsageMetadata,
 } from '../ai/gemini';
 import type { ProposalRef } from '../ai/tools';
+import { advanceJob, cancelJob, createVideoJob, listJobs } from '../ai/jobs';
+import { MAX_VIDEO_BYTES, VIDEO_MIME } from '../ai/video';
 import { MAX_VOICE_BYTES, parseVoiceCommand, VOICE_MIME } from '../ai/voice';
 import { analyzeFoodImage, MAX_VISION_BYTES, VISION_MIME, type VisionMode } from '../ai/vision';
 import type { AppEnv } from '../env';
@@ -608,6 +610,102 @@ export const aiRoutes = new Hono<AppEnv>()
     );
     return c.json(result.command);
   })
+
+  // ── Анализ техники по видео (асинхронная задача) ─────────────────────────────
+  /**
+   * Тело — видео (MP4/MOV/WebM/3GP, до 30 МБ). Видео сразу передаётся во временное хранилище
+   * Gemini и у нас не сохраняется. Ответ 202 — задача; её статус и результат — GET /ai/jobs/:id.
+   */
+  .post('/video/analyze', rateLimit('ai-video', 5, 3600, byUser), async (c) => {
+    const q = parseQuery(
+      c,
+      z.object({
+        exerciseId: z.string().max(64).optional(),
+        note: z.string().trim().max(300).optional(),
+      }),
+    );
+    const mime = (c.req.header('Content-Type') ?? '').split(';')[0]!.trim().toLowerCase();
+    if (!VIDEO_MIME.has(mime))
+      throw new ApiError('VALIDATION_ERROR', 'Нужно видео MP4, MOV, WebM или 3GP');
+    if (Number(c.req.header('Content-Length') ?? '0') > MAX_VIDEO_BYTES)
+      throw new ApiError('PAYLOAD_TOO_LARGE');
+    const db = c.env.DB;
+    const userId = c.get('user').id;
+    if (!(await aiConsents(db, userId)).ai_processing) throw new ApiError('AI_CONSENT_REQUIRED');
+    const exercise = q.exerciseId
+      ? await db
+          .prepare('SELECT id, name_ru FROM exercises WHERE id = ?')
+          .bind(q.exerciseId)
+          .first<{ id: string; name_ru: string }>()
+      : null;
+    if (q.exerciseId && !exercise) throw new ApiError('VALIDATION_ERROR', 'Упражнение не найдено');
+    const video = new Uint8Array(await c.req.arrayBuffer());
+    if (video.byteLength > MAX_VIDEO_BYTES) throw new ApiError('PAYLOAD_TOO_LARGE');
+    if (video.byteLength < 1000) throw new ApiError('VALIDATION_ERROR', 'Пустое видео');
+    const choice = await modelFor(db, 'video', c.env.GEMINI_MODEL_VISION, DEFAULT_MODELS.vision);
+    try {
+      const job = await createVideoJob({
+        db,
+        client: GeminiClient.fromEnv(c.env),
+        userId,
+        choice,
+        video,
+        params: {
+          exerciseId: exercise?.id ?? null,
+          exerciseName: exercise?.name_ru ?? null,
+          note: q.note ?? null,
+          mimeType: mime,
+        },
+        now: new Date(),
+      });
+      return c.json(job, 202);
+    } catch (err) {
+      throw toApiError(err, c.env.APP_ENV === 'development');
+    }
+  })
+  .get('/jobs', async (c) => c.json({ items: await listJobs(c.env.DB, c.get('user').id) }))
+  /** Статус задачи. Запрос статуса продвигает задачу: когда видео готово, здесь идёт анализ. */
+  .get('/jobs/:id', rateLimit('ai-job-poll', 120, 600, byUser), async (c) => {
+    const db = c.env.DB;
+    const userId = c.get('user').id;
+    try {
+      const job = await advanceJob({
+        db,
+        client: GeminiClient.fromEnv(c.env),
+        userId,
+        id: c.req.param('id'),
+        choice: await modelFor(db, 'video', c.env.GEMINI_MODEL_VISION, DEFAULT_MODELS.vision),
+        fallbackModels: FALLBACK_CHAT_MODELS,
+        injuries: async () => {
+          const p = await db
+            .prepare('SELECT injuries_json FROM profiles WHERE user_id = ?')
+            .bind(userId)
+            .first<{ injuries_json: string }>();
+          try {
+            const v = JSON.parse(p?.injuries_json ?? '[]') as unknown;
+            return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+          } catch {
+            return [];
+          }
+        },
+        now: () => new Date(),
+      });
+      return c.json(job);
+    } catch (err) {
+      throw toApiError(err, c.env.APP_ENV === 'development');
+    }
+  })
+  .delete('/jobs/:id', async (c) =>
+    c.json(
+      await cancelJob(
+        c.env.DB,
+        GeminiClient.fromEnv(c.env),
+        c.get('user').id,
+        c.req.param('id'),
+        new Date(),
+      ),
+    ),
+  )
 
   // ── Генераторы программ и меню ─────────────────────────────────────────────
   /** Черновик программы: упражнения только из каталога и доступного оборудования. Не сохраняется. */

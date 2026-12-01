@@ -160,6 +160,12 @@ export default function Coach() {
             label="Фото еды"
             onPress={() => router.push('/food/photo')}
           />
+          <Button
+            compact
+            kind="secondary"
+            label="Техника по видео"
+            onPress={() => router.push('/coach/technique')}
+          />
         </Row>
       </Card>
       <Card title="Быстрые вопросы">

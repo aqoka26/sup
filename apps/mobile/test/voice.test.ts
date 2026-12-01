@@ -90,3 +90,16 @@ describe('planVoiceSet', () => {
     expect(planVoiceSet(done, names, { ...cmd, exercise: 'жим лёжа' })).toHaveProperty('error');
   });
 });
+
+describe('technique video helpers', () => {
+  it('detects the video type from the picker or the file extension', async () => {
+    const { videoMime, isFinished } = await import('../src/core/ai/technique');
+    expect(videoMime('file:///a/b.mov')).toBe('video/quicktime');
+    expect(videoMime('file:///a/b.mp4?x=1')).toBe('video/mp4');
+    expect(videoMime('content://media/123', 'video/3gpp')).toBe('video/3gpp');
+    expect(videoMime('file:///a/b', 'image/jpeg')).toBe('video/mp4');
+    const job = { status: 'running' } as Parameters<typeof isFinished>[0];
+    expect(isFinished(job)).toBe(false);
+    expect(isFinished({ ...job, status: 'cancelled' })).toBe(true);
+  });
+});

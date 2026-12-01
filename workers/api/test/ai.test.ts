@@ -805,3 +805,188 @@ describe('voice commands', () => {
     expect(requests).toHaveLength(0);
   });
 });
+
+describe('video technique analysis', () => {
+  const technique = (over: Record<string, unknown> = {}) => ({
+    exercise: 'Приседания со штангой',
+    matches_selected: true,
+    video_quality: { rating: 'good', issues: [] },
+    observations: ['Глубина приседа — бедро ниже параллели'],
+    possible_errors: [
+      {
+        title: 'Колени заваливаются внутрь',
+        description: 'На подъёме колени смещаются внутрь',
+        timestamp: '0:04',
+        severity: 'moderate',
+      },
+    ],
+    recommendations: ['Следи, чтобы колени шли по линии носков'],
+    limitations: ['Съёмка только сбоку'],
+    confidence: 'medium',
+    reshoot_needed: false,
+    reshoot_tips: [],
+    ...over,
+  });
+
+  /** Files API + generateContent: состояние файла и ответ модели задаёт тест. */
+  function fakeFiles(opts: { states: string[]; answer: () => unknown }) {
+    const calls: { method: string; url: string; body: unknown }[] = [];
+    let polls = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      const method = init?.method ?? 'GET';
+      if (!url.includes('generativelanguage.googleapis.com')) throw new Error(`unexpected ${url}`);
+      const body =
+        init?.body instanceof Uint8Array
+          ? init.body.byteLength
+          : init?.body
+            ? String(init.body)
+            : null;
+      calls.push({ method, url, body });
+      if (url.endsWith('/upload/v1beta/files'))
+        return new Response('{}', {
+          headers: {
+            'x-goog-upload-url': 'https://generativelanguage.googleapis.com/upload/session-1',
+          },
+        });
+      if (url.endsWith('/upload/session-1'))
+        return Response.json({
+          file: {
+            name: 'files/abc',
+            uri: 'https://g/files/abc',
+            mimeType: 'video/mp4',
+            state: 'PROCESSING',
+          },
+        });
+      if (url.endsWith('/v1beta/files/abc') && method === 'GET') {
+        const state = opts.states[Math.min(polls++, opts.states.length - 1)];
+        return Response.json({
+          name: 'files/abc',
+          uri: 'https://g/files/abc',
+          mimeType: 'video/mp4',
+          state,
+        });
+      }
+      if (url.endsWith('/v1beta/files/abc') && method === 'DELETE') return new Response('{}');
+      if (url.includes(':generateContent'))
+        return Response.json({
+          candidates: [
+            { content: { role: 'model', parts: [{ text: JSON.stringify(opts.answer()) }] } },
+          ],
+          usageMetadata: { promptTokenCount: 5000, candidatesTokenCount: 400 },
+        });
+      throw new Error(`unexpected ${method} ${url}`);
+    });
+    return calls;
+  }
+
+  async function upload(token: string, body: BodyInit, type = 'video/mp4', query = '') {
+    const worker = (exports as unknown as { default: Fetcher }).default;
+    const res = await worker.fetch(
+      new Request(`${API}/ai/video/analyze${query}`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': type,
+          'CF-Connecting-IP': '203.0.113.202',
+        },
+        body,
+      }),
+    );
+    return { status: res.status, json: (await res.json()) as Record<string, unknown> };
+  }
+  const video = new Uint8Array(50_000).fill(7);
+
+  it('uploads the video, waits for processing, analyzes once and deletes the file', async () => {
+    const u = await readyUser();
+    const ex = await DB.prepare('SELECT id, name_ru FROM exercises LIMIT 1').first<{
+      id: string;
+      name_ru: string;
+    }>();
+    const calls = fakeFiles({ states: ['PROCESSING', 'ACTIVE'], answer: () => technique() });
+    const created = await upload(u.accessToken, video, 'video/mp4', `?exerciseId=${ex!.id}`);
+    expect(created.status).toBe(202);
+    expect(created.json).toMatchObject({ status: 'queued', stage: 'processing' });
+    expect(calls.find((x) => x.url.endsWith('session-1'))?.body).toBe(50_000);
+    const id = created.json.id as string;
+
+    const first = await call(`/ai/jobs/${id}`, { token: u.accessToken });
+    expect(first.json).toMatchObject({ status: 'queued', stage: 'processing' });
+    const done = await call(`/ai/jobs/${id}`, { token: u.accessToken });
+    expect(done.json).toMatchObject({
+      status: 'succeeded',
+      params: { exerciseId: ex!.id, exerciseName: ex!.name_ru },
+      result: { confidence: 'medium', reshootNeeded: false, matchesSelected: true },
+    });
+    const gen = calls.find((x) => x.url.includes(':generateContent'))!;
+    expect(String(gen.body)).toContain('"fileUri":"https://g/files/abc"');
+    expect(String(gen.body)).toContain(ex!.name_ru);
+    expect(calls.filter((x) => x.method === 'DELETE')).toHaveLength(1);
+
+    // Повторный опрос не запускает анализ заново.
+    const again = await call(`/ai/jobs/${id}`, { token: u.accessToken });
+    expect(again.json.status).toBe('succeeded');
+    expect(calls.filter((x) => x.url.includes(':generateContent'))).toHaveLength(1);
+    const usage = await DB.prepare(
+      "SELECT status FROM ai_usage WHERE user_id = ? AND feature = 'video_technique'",
+    )
+      .bind(u.user.id)
+      .all<{ status: string }>();
+    expect(usage.results.map((r) => r.status)).toEqual(['committed']);
+    const list = await call('/ai/jobs', { token: u.accessToken });
+    expect((list.json.items as unknown[]).length).toBe(1);
+  });
+
+  it('turns a poor video into a reshoot request instead of an invented analysis', async () => {
+    const u = await readyUser();
+    fakeFiles({
+      states: ['ACTIVE'],
+      answer: () => technique({ video_quality: { rating: 'poor', issues: ['Тело не в кадре'] } }),
+    });
+    const created = await upload(u.accessToken, video);
+    const done = await call(`/ai/jobs/${created.json.id as string}`, { token: u.accessToken });
+    expect(done.json.result).toMatchObject({
+      reshootNeeded: true,
+      confidence: 'insufficient',
+      observations: [],
+      possibleErrors: [],
+      recommendations: [],
+    });
+    expect((done.json.result as { reshootTips: string[] }).reshootTips.length).toBeGreaterThan(0);
+  });
+
+  it('cancels a queued job, releases the limit and deletes the video', async () => {
+    const u = await readyUser();
+    const calls = fakeFiles({ states: ['PROCESSING'], answer: () => technique() });
+    const created = await upload(u.accessToken, video);
+    const worker = (exports as unknown as { default: Fetcher }).default;
+    const res = await worker.fetch(
+      new Request(`${API}/ai/jobs/${created.json.id as string}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${u.accessToken}` },
+      }),
+    );
+    expect(((await res.json()) as { status: string }).status).toBe('cancelled');
+    expect(calls.filter((x) => x.method === 'DELETE')).toHaveLength(1);
+    const usage = await DB.prepare(
+      "SELECT status FROM ai_usage WHERE user_id = ? AND feature = 'video_technique'",
+    )
+      .bind(u.user.id)
+      .first<{ status: string }>();
+    expect(usage?.status).toBe('released');
+    // Чужую задачу не видно.
+    const other = await readyUser();
+    const foreign = await call(`/ai/jobs/${created.json.id as string}`, {
+      token: other.accessToken,
+    });
+    expect(foreign.status).toBe(404);
+  });
+
+  it('rejects unsupported formats and unknown exercises before uploading', async () => {
+    const u = await readyUser();
+    const calls = fakeFiles({ states: ['ACTIVE'], answer: () => technique() });
+    expect((await upload(u.accessToken, video, 'image/jpeg')).status).toBe(400);
+    expect((await upload(u.accessToken, video, 'video/mp4', '?exerciseId=nope')).status).toBe(400);
+    expect(calls).toHaveLength(0);
+  });
+});

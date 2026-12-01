@@ -66,8 +66,8 @@ export function normalizeVoice(raw: unknown): VoiceCommand {
   const missing =
     (c.command === 'log_set' && c.reps === null) ||
     (c.command === 'log_water' && c.waterMl === null) ||
-    (c.command === 'log_food' && c.food === null) ||
-    (c.command === 'start_rest' && c.restSec === null);
+    (c.command === 'log_food' && c.food === null);
+  // start_rest без времени — не ошибка: приложение возьмёт отдых из плана упражнения.
   return {
     ...c,
     needsConfirmation: WRITE_COMMANDS.has(c.command) ? true : c.needsConfirmation,

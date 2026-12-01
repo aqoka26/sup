@@ -49,6 +49,8 @@ function Navigator() {
       <Stack.Screen name="food/scan" options={{ title: 'Сканер' }} />
       <Stack.Screen name="food/photo" options={{ title: 'Фото еды' }} />
       <Stack.Screen name="food/meal-plan" options={{ title: 'Меню от ИИ' }} />
+      <Stack.Screen name="food/fridge" options={{ title: 'Умный холодильник' }} />
+      <Stack.Screen name="progress/report" options={{ title: 'Отчёт о прогрессе' }} />
       <Stack.Screen name="programs/generate" options={{ title: 'Программа от ИИ' }} />
       <Stack.Screen
         name="food/quick"

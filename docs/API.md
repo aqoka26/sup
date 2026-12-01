@@ -155,6 +155,29 @@ Expo Push Service: cron раз в час проверяет день и час �
 | `DELETE` | `/ai/memory[/:id]`                  | физическое удаление                                                                                         |
 | `POST`   | `/ai/vision/food?mode=plate\|label` | тело — JPEG/PNG/WebP ≤ 4 МБ; ответ `{ items: FoodVisionItem[], unrecognized_reason }`. Фото не сохраняется  |
 
+### Генераторы, голос, видео, холодильник, прогресс (этап 4, часть 2)
+
+Ответы модели проходят Structured Output и проверку Zod; суммы, отклонения и ограничения считает сервер. Ничего из
+этого не записывается в дневник само: запись — только после подтверждения в приложении.
+
+| Метод    | Путь                  | Описание                                                                                                                                                           |
+| -------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `POST`   | `/ai/plans/workout`   | `{ daysPerWeek?, sessionMin?, goalType?, wishes? }` → `{ draft, dropped, exerciseNames }`; упражнения только из каталога и доступного оборудования                 |
+| `POST`   | `/ai/programs`        | `{ draft }` → программа пользователя (201), `GET /ai/programs` — список, `DELETE /ai/programs/:id`                                                                 |
+| `POST`   | `/ai/plans/meal`      | `{ days 1–7, mealsPerDay?, wishes? }` → меню, суммы по дням, отклонение от нормы, список покупок; меню с аллергенами отклоняется                                   |
+| `POST`   | `/ai/voice`           | тело — запись AAC/M4A/MP3/OGG/WAV ≤ 1 МБ, заголовок `X-Voice-Screen` (JSON, URL-кодирован) → `VoiceCommand`; команды записи всегда `needsConfirmation`             |
+| `POST`   | `/ai/video/analyze`   | тело — MP4/MOV/WebM/3GP ≤ 30 МБ, `?exerciseId=&note=` → задача (202). Видео уходит во временное хранилище Gemini и удаляется после анализа; 5/час                  |
+| `GET`    | `/ai/jobs/:id`        | статус задачи (`queued` → `running` → `succeeded` \| `failed` \| `cancelled`, `stage`); опрос продвигает задачу, анализ выполняется один раз                       |
+| `GET`    | `/ai/jobs`            | последние 20 задач с результатами                                                                                                                                  |
+| `DELETE` | `/ai/jobs/:id`        | отмена задачи в очереди или в работе: видео удаляется, лимит возвращается                                                                                          |
+| `POST`   | `/ai/fridge/photo`    | тело — JPEG/PNG/WebP ≤ 4 МБ → `{ products (уверенность, needsConfirmation), recipes, remaining, warnings }`; рецепты с аллергенами убираются                       |
+| `POST`   | `/ai/fridge/list`     | `{ products[1–40], wishes? }` — подтверждённый список → рецепты только из него                                                                                     |
+| `POST`   | `/ai/progress/report` | `{ periodDays: 7 \| 30 \| 90 }` → `{ data (агрегаты сервера), report, suggestedCalories }`; достаточность данных не выше посчитанной сервером, норма ±15% максимум |
+
+Результат анализа техники (`TechniqueResult`): упражнение, совпадение с выбранным, качество видео, наблюдения, возможные
+ошибки с моментом на видео, рекомендации, ограничения, уверенность. Если качество плохое или уверенность
+`insufficient`, наблюдения и ошибки отбрасываются и возвращается `reshootNeeded` с советами по съёмке.
+
 Инструменты модели: `get_daily_nutrition`, `get_workout_history`, `get_body_measurements`, `get_recovery_summary`
 (только с согласием `health_data_ai`), `search_exercises`, `search_products`, `search_recipes`, `calculate_macros`,
 `calculate_training_volume`, `propose_food_entry`, `propose_goal_update`, `propose_memory_entry` (только с согласием

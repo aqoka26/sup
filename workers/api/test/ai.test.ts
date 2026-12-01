@@ -990,3 +990,170 @@ describe('video technique analysis', () => {
     expect(calls).toHaveLength(0);
   });
 });
+
+describe('smart fridge', () => {
+  const recipe = (name: string, ingredient: string, over: Record<string, unknown> = {}) => ({
+    meal: 'dinner',
+    name,
+    ingredients: [{ name: ingredient, grams: 150 }],
+    missingIngredients: [],
+    steps: ['Обжарить 10 минут'],
+    timeMin: 15,
+    calories: 500,
+    proteinG: 40,
+    fatG: 20,
+    carbsG: 40,
+    ...over,
+  });
+  const answer = {
+    products: [
+      { name: 'Яйца', quantity: '6 шт.', confidence: 'high', needsConfirmation: false },
+      { name: 'Сыр', quantity: null, confidence: 'low', needsConfirmation: false },
+    ],
+    recipes: [
+      recipe('Омлет с сыром', 'Яйца'),
+      recipe('Сатай', 'Арахисовый соус'),
+      // Калории не сходятся с БЖУ (4·30+4·10+9·10 = 250) — сервер пересчитает.
+      recipe('Творог', 'Творог', { calories: 600, proteinG: 30, fatG: 10, carbsG: 10 }),
+    ],
+    notes: null,
+  };
+
+  async function setup() {
+    const u = await readyUser();
+    const ts = new Date().toISOString();
+    await DB.batch([
+      DB.prepare(
+        `INSERT INTO user_goals (id, user_id, goal_type, calories, protein_g, fat_g, carbs_g, water_ml, is_active, started_at, created_at, updated_at)
+         VALUES (?, ?, 'maintenance', 2000, 150, 70, 195, 2500, 1, ?, ?, ?)`,
+      ).bind(crypto.randomUUID(), u.user.id, ts, ts, ts),
+      DB.prepare(`UPDATE profiles SET allergies_json = '["арахис"]' WHERE user_id = ?`).bind(
+        u.user.id,
+      ),
+    ]);
+    return u;
+  }
+
+  it('recognizes products from a photo, flags unsure ones and drops allergen recipes', async () => {
+    const u = await setup();
+    const requests = fakeGemini(() =>
+      Response.json({
+        candidates: [{ content: { role: 'model', parts: [{ text: JSON.stringify(answer) }] } }],
+      }),
+    );
+    const worker = (exports as unknown as { default: Fetcher }).default;
+    const res = await worker.fetch(
+      new Request(`${API}/ai/fridge/photo`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${u.accessToken}`,
+          'Content-Type': 'image/jpeg',
+          'CF-Connecting-IP': '203.0.113.203',
+        },
+        body: new Uint8Array(5000).fill(1),
+      }),
+    );
+    const json = (await res.json()) as Record<string, unknown>;
+    expect(res.status).toBe(200);
+    expect(json.products).toEqual([
+      { name: 'Яйца', quantity: '6 шт.', confidence: 'high', needsConfirmation: false },
+      { name: 'Сыр', quantity: null, confidence: 'low', needsConfirmation: true },
+    ]);
+    const recipes = json.recipes as { name: string; calories: number; fitsRemaining: boolean }[];
+    expect(recipes.map((r) => r.name)).toEqual(['Омлет с сыром', 'Творог']);
+    expect(recipes[1]!.calories).toBe(250);
+    expect(recipes[0]!.fitsRemaining).toBe(true);
+    expect(json.warnings).toEqual(['Рецепт «Сатай» убран: в нём аллерген «арахис»']);
+    const parts = (requests[0]!.body as { contents: { parts: Record<string, unknown>[] }[] })
+      .contents[0]!.parts;
+    expect(parts[0]).toHaveProperty('inlineData');
+  });
+
+  it('keeps the confirmed product list as the user entered it', async () => {
+    const u = await setup();
+    const requests = fakeGemini(() =>
+      Response.json({
+        candidates: [{ content: { role: 'model', parts: [{ text: JSON.stringify(answer) }] } }],
+      }),
+    );
+    const r = await call('/ai/fridge/list', {
+      token: u.accessToken,
+      body: { products: ['Яйца', 'Помидоры'] },
+    });
+    expect(r.status).toBe(200);
+    expect(r.json.products.map((p: { name: string }) => p.name)).toEqual(['Яйца', 'Помидоры']);
+    expect(r.json.products.every((p: { needsConfirmation: boolean }) => !p.needsConfirmation)).toBe(
+      true,
+    );
+    expect(JSON.stringify(requests[0]!.body)).toContain('Помидоры');
+    expect(
+      (await call('/ai/fridge/list', { token: u.accessToken, body: { products: [] } })).status,
+    ).toBe(400);
+  });
+});
+
+describe('progress analyzer', () => {
+  it('aggregates the period on the server and caps the model’s conclusions', async () => {
+    const u = await readyUser();
+    const ts = new Date().toISOString();
+    const today = new Date().toISOString().slice(0, 10);
+    const day = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+    const stmts = [
+      DB.prepare(
+        `INSERT INTO user_goals (id, user_id, goal_type, calories, protein_g, fat_g, carbs_g, water_ml, is_active, started_at, created_at, updated_at)
+         VALUES (?, ?, 'fat_loss', 2000, 150, 70, 195, 2500, 1, ?, ?, ?)`,
+      ).bind(crypto.randomUUID(), u.user.id, ts, ts, ts),
+    ];
+    for (const [n, kg] of [
+      [6, 80],
+      [3, 79.5],
+      [0, 79],
+    ] as const) {
+      const id = crypto.randomUUID();
+      stmts.push(
+        DB.prepare(
+          `INSERT INTO body_measurements (id, user_id, local_date, measured_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
+        ).bind(id, u.user.id, day(n), `${day(n)}T08:00:00.000Z`, ts, ts),
+        DB.prepare(
+          `INSERT INTO body_measurement_values (id, measurement_id, metric, value, unit) VALUES (?, ?, 'weight', ?, 'kg')`,
+        ).bind(crypto.randomUUID(), id, kg),
+      );
+    }
+    await DB.batch(stmts);
+    const report = {
+      dataSufficiency: 'sufficient',
+      summary: 'Вес снижается примерно на 1 кг в неделю.',
+      trends: ['Снижение веса'],
+      positives: ['Регулярные взвешивания'],
+      concerns: [],
+      suggestions: [{ text: 'Добавить тренировки', rationale: 'Их не было за неделю' }],
+      calorieAdjustmentPct: -40,
+    };
+    const requests = fakeGemini(() =>
+      Response.json({
+        candidates: [{ content: { role: 'model', parts: [{ text: JSON.stringify(report) }] } }],
+      }),
+    );
+    const r = await call('/ai/progress/report', { token: u.accessToken, body: { periodDays: 7 } });
+    expect(r.status).toBe(200);
+    expect(r.json.data.weight).toEqual({
+      measurements: 3,
+      first: 80,
+      last: 79,
+      change: -1,
+      perWeek: -1.17,
+    });
+    expect(r.json.data.training.workouts).toBe(0);
+    expect(r.json.data.nutrition).toMatchObject({ daysLogged: 0, avgCalories: null });
+    expect(r.json.data.recovery).toBeNull();
+    expect(r.json.data.period).toMatchObject({ to: today, days: 7 });
+    // Только вес — данных «limited»: модель не может это завысить, и корректировки нормы нет.
+    expect(r.json.report.dataSufficiency).toBe('limited');
+    expect(r.json.report.calorieAdjustmentPct).toBeNull();
+    expect(r.json.suggestedCalories).toBeNull();
+    expect(JSON.stringify(requests[0]!.body)).toContain('perWeek\\":-1.17');
+    expect(
+      (await call('/ai/progress/report', { token: u.accessToken, body: { periodDays: 5 } })).status,
+    ).toBe(400);
+  });
+});

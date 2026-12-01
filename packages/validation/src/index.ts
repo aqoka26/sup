@@ -693,3 +693,66 @@ export const techniqueResultSchema = z.object({
 export type TechniqueResult = z.infer<typeof techniqueResultSchema>;
 
 export const AI_JOB_STATUSES = ['queued', 'running', 'succeeded', 'failed', 'cancelled'] as const;
+
+// ───────────────────────── Умный холодильник ─────────────────────────
+
+export const fridgeProductSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  /** Количество словами («полпачки», «3 шт.»), если его видно или пользователь его указал. */
+  quantity: z.string().trim().max(40).nullable(),
+  confidence: z.enum(['high', 'medium', 'low']),
+  needsConfirmation: z.boolean(),
+});
+export type FridgeProduct = z.infer<typeof fridgeProductSchema>;
+
+export const fridgeRecipeSchema = z.object({
+  meal: z.enum(['breakfast', 'lunch', 'dinner', 'snack']),
+  name: z.string().trim().min(1).max(120),
+  ingredients: z
+    .array(z.object({ name: z.string().trim().min(1).max(80), grams: z.number().min(1).max(2000) }))
+    .min(1)
+    .max(15),
+  missingIngredients: z.array(z.string().trim().min(1).max(80)).max(8),
+  steps: z.array(z.string().trim().min(1).max(300)).max(10),
+  timeMin: z.number().int().min(1).max(240).nullable(),
+  ...planMacros,
+});
+export type FridgeRecipe = z.infer<typeof fridgeRecipeSchema>;
+
+export const fridgeResultSchema = z.object({
+  products: z.array(fridgeProductSchema).max(40),
+  recipes: z.array(fridgeRecipeSchema).max(6),
+  notes: z.string().trim().max(600).nullable(),
+});
+export type FridgeResult = z.infer<typeof fridgeResultSchema>;
+
+/** Подтверждённый пользователем список продуктов (второй шаг или ввод вручную). */
+export const fridgeListRequestSchema = z.object({
+  products: z.array(z.string().trim().min(1).max(80)).min(1).max(40),
+  wishes: z.string().trim().max(300).optional(),
+});
+
+// ───────────────────────── Анализ прогресса ─────────────────────────
+
+export const progressReportRequestSchema = z.object({
+  periodDays: z.union([z.literal(7), z.literal(30), z.literal(90)]),
+});
+
+export const progressReportSchema = z.object({
+  dataSufficiency: z.enum(['sufficient', 'limited', 'insufficient']),
+  summary: z.string().trim().min(1).max(800),
+  trends: z.array(z.string().trim().min(1).max(300)).max(8),
+  positives: z.array(z.string().trim().min(1).max(300)).max(8),
+  concerns: z.array(z.string().trim().min(1).max(300)).max(8),
+  suggestions: z
+    .array(
+      z.object({
+        text: z.string().trim().min(1).max(300),
+        rationale: z.string().trim().min(1).max(400),
+      }),
+    )
+    .max(6),
+  /** Предлагаемое изменение нормы калорий в процентах; сервер ограничивает его ±15%. */
+  calorieAdjustmentPct: z.number().min(-15).max(15).nullable(),
+});
+export type ProgressReport = z.infer<typeof progressReportSchema>;

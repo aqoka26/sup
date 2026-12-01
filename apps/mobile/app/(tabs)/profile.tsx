@@ -146,6 +146,14 @@ export default function Profile() {
             label="Карта мышц"
             onPress={() => router.push('/progress/muscles')}
           />
+          {!user.isGuest ? (
+            <Button
+              compact
+              kind="secondary"
+              label="Отчёт ИИ"
+              onPress={() => router.push('/progress/report')}
+            />
+          ) : null}
         </Row>
         <Row style={{ gap: spacing.sm, flexWrap: 'wrap' }}>
           <Button

@@ -166,6 +166,18 @@ export default function Coach() {
             label="Техника по видео"
             onPress={() => router.push('/coach/technique')}
           />
+          <Button
+            compact
+            kind="secondary"
+            label="Холодильник"
+            onPress={() => router.push('/food/fridge')}
+          />
+          <Button
+            compact
+            kind="secondary"
+            label="Отчёт о прогрессе"
+            onPress={() => router.push('/progress/report')}
+          />
         </Row>
       </Card>
       <Card title="Быстрые вопросы">

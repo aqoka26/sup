@@ -445,12 +445,10 @@ describe('AI programs and meal plans on the device', () => {
       {
         meal: 'dinner',
         name: 'Гречка с курицей',
-        ingredients: [{ name: 'Гречка', grams: 80 }],
         calories: 520.4,
         proteinG: 42,
         fatG: 12,
         carbsG: 60,
-        substitutions: [],
       },
       '2026-11-28',
     );

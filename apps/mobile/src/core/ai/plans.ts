@@ -114,7 +114,10 @@ export async function loadLastMealPlan(db: SqlExecutor): Promise<MealPlanResult 
   return r ? (JSON.parse(r.data_json) as MealPlanResult) : null;
 }
 
-type PlanMeal = AiMealPlan['days'][number]['meals'][number];
+type PlanMeal = Pick<
+  AiMealPlan['days'][number]['meals'][number],
+  'meal' | 'name' | 'calories' | 'proteinG' | 'fatG' | 'carbsG'
+>;
 
 /** Блюдо из меню → запись дневника (порция; значения — расчёт модели, помечены как оценка). */
 export function entryFromPlanMeal(m: PlanMeal, localDate: string, at: Date): FoodEntryData {

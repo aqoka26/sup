@@ -103,3 +103,14 @@ describe('technique video helpers', () => {
     expect(isFinished({ ...job, status: 'cancelled' })).toBe(true);
   });
 });
+
+describe('fridge product list', () => {
+  it('adds comma or line separated products without duplicates', async () => {
+    const { mergeProducts } = await import('../src/core/ai/analyzers');
+    expect(mergeProducts(['Яйца'], 'яйца, Помидоры;\n  сыр  косичка ,')).toEqual([
+      'Яйца',
+      'Помидоры',
+      'сыр косичка',
+    ]);
+  });
+});

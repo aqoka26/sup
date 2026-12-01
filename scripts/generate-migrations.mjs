@@ -4,9 +4,14 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 const dir = 'migrations/sqlite';
 const out = 'apps/mobile/src/core/db/migrations.generated.ts';
-const files = readdirSync(dir).filter((f) => f.endsWith('.sql')).sort();
+const files = readdirSync(dir)
+  .filter((f) => f.endsWith('.sql'))
+  .sort();
 const body = files
-  .map((name) => `  {\n    name: '${name}',\n    sql: ${JSON.stringify(readFileSync(`${dir}/${name}`, 'utf8'))},\n  },`)
+  .map(
+    (name) =>
+      `  {\n    name: '${name}',\n    sql: ${JSON.stringify(readFileSync(`${dir}/${name}`, 'utf8'))},\n  },`,
+  )
   .join('\n');
 const text = `// Сгенерировано scripts/generate-migrations.mjs из migrations/sqlite. Не редактировать вручную.\nexport const LOCAL_MIGRATIONS: readonly { name: string; sql: string }[] = [\n${body}\n];\n`;
 if (process.argv.includes('--check')) {

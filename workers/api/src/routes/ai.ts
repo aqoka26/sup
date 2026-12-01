@@ -5,6 +5,8 @@ import {
   aiMemoryEntrySchema,
   aiProgramDraftSchema,
   aiProgramRequestSchema,
+  fridgeListRequestSchema,
+  progressReportRequestSchema,
   AI_PROPOSAL_TYPES,
 } from '@volt/validation';
 import { Hono, type Context } from 'hono';
@@ -36,6 +38,8 @@ import {
   type UsageMetadata,
 } from '../ai/gemini';
 import type { ProposalRef } from '../ai/tools';
+import { analyzeFridge } from '../ai/fridge';
+import { analyzeProgress, buildProgressData } from '../ai/progress';
 import { advanceJob, cancelJob, createVideoJob, listJobs } from '../ai/jobs';
 import { MAX_VIDEO_BYTES, VIDEO_MIME } from '../ai/video';
 import { MAX_VOICE_BYTES, parseVoiceCommand, VOICE_MIME } from '../ai/voice';
@@ -706,6 +710,57 @@ export const aiRoutes = new Hono<AppEnv>()
       ),
     ),
   )
+
+  // ── Умный холодильник ───────────────────────────────────────────────────────
+  /** Фото холодильника (тело — изображение): продукты с уверенностью и рецепты. Фото не хранится. */
+  .post('/fridge/photo', rateLimit('ai-fridge', 10, 3600, byUser), async (c) => {
+    const q = parseQuery(c, z.object({ wishes: z.string().trim().max(300).optional() }));
+    const mime = (c.req.header('Content-Type') ?? '').split(';')[0]!.trim().toLowerCase();
+    if (!VISION_MIME.has(mime))
+      throw new ApiError('VALIDATION_ERROR', 'Нужно фото JPEG, PNG или WebP');
+    if (Number(c.req.header('Content-Length') ?? '0') > MAX_VISION_BYTES)
+      throw new ApiError('PAYLOAD_TOO_LARGE');
+    const image = new Uint8Array(await c.req.arrayBuffer());
+    if (image.byteLength > MAX_VISION_BYTES) throw new ApiError('PAYLOAD_TOO_LARGE');
+    if (image.byteLength < 100) throw new ApiError('VALIDATION_ERROR', 'Пустое изображение');
+    const result = await runAiTask(c, 'fridge', 'vision', (a) =>
+      analyzeFridge({
+        ...a,
+        image: { bytes: image, mimeType: mime },
+        products: null,
+        wishes: q.wishes ?? null,
+      }),
+    );
+    return c.json(result);
+  })
+  /** Подтверждённый пользователем список продуктов → рецепты только из него. */
+  .post('/fridge/list', rateLimit('ai-fridge', 10, 3600, byUser), async (c) => {
+    const body = await parseJson(c, fridgeListRequestSchema);
+    const result = await runAiTask(c, 'fridge', 'structured', (a) =>
+      analyzeFridge({ ...a, image: null, products: body.products, wishes: body.wishes ?? null }),
+    );
+    return c.json(result);
+  })
+
+  // ── Анализ прогресса ────────────────────────────────────────────────────────
+  /** Отчёт за 7/30/90 дней: агрегаты считает сервер, модель описывает тенденции. */
+  .post('/progress/report', rateLimit('ai-progress', 10, 3600, byUser), async (c) => {
+    const { periodDays } = await parseJson(c, progressReportRequestSchema);
+    const userId = c.get('user').id;
+    const result = await runAiTask(c, 'progress_report', 'structured', async (a) => {
+      const consents = await aiConsents(c.env.DB, userId);
+      const data = await buildProgressData(
+        c.env.DB,
+        userId,
+        a.context.today,
+        periodDays,
+        a.context,
+        consents.health_data_ai,
+      );
+      return analyzeProgress({ ...a, data });
+    });
+    return c.json(result);
+  })
 
   // ── Генераторы программ и меню ─────────────────────────────────────────────
   /** Черновик программы: упражнения только из каталога и доступного оборудования. Не сохраняется. */

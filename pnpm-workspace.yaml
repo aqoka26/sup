@@ -2,3 +2,7 @@ packages:
   - 'apps/*'
   - 'workers/*'
   - 'packages/*'
+
+# Исправление GHSA-ghv9-86vm-4v8m (cross-spawn < 7.1.0, тянется через @expo/cli).
+overrides:
+  'cross-spawn@>=7.0.0 <7.1.0': ^7.1.2

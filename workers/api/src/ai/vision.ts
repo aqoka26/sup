@@ -1,3 +1,4 @@
+import type { PromptOverrides } from './prompt-store';
 import { FOOD_VISION } from '@volt/prompts';
 import { foodVisionResultSchema, type FoodVisionResult } from '@volt/validation';
 import { ApiError } from '../errors';
@@ -127,6 +128,7 @@ export function normalizeVision(raw: unknown, mode: VisionMode): FoodVisionResul
 export async function analyzeFoodImage(opts: {
   client: GeminiClient;
   models: string[];
+  prompts?: PromptOverrides;
   image: Uint8Array;
   mimeType: string;
   mode: VisionMode;
@@ -142,7 +144,7 @@ export async function analyzeFoodImage(opts: {
   const out = await generateStructured({
     client: opts.client,
     models: opts.models,
-    system: FOOD_VISION,
+    system: opts.prompts?.FOOD_VISION ?? FOOD_VISION,
     parts: [{ inlineData: { mimeType: opts.mimeType, data: toBase64(opts.image) } }, { text }],
     schema: FOOD_VISION_RESPONSE_SCHEMA,
     temperature: 0.2,

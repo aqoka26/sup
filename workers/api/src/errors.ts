@@ -21,6 +21,8 @@ export type ErrorCode =
   | 'AI_LIMIT_REACHED'
   | 'AI_BLOCKED'
   | 'AI_CONSENT_REQUIRED'
+  | 'MFA_REQUIRED'
+  | 'MFA_INVALID'
   | 'INTERNAL_ERROR';
 
 const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
@@ -44,6 +46,8 @@ const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   AI_LIMIT_REACHED: 'Дневной лимит запросов к ИИ исчерпан, он обновится завтра',
   AI_BLOCKED: 'Запрос отклонён фильтром безопасности модели',
   AI_CONSENT_REQUIRED: 'Нужно согласие на обработку данных ИИ',
+  MFA_REQUIRED: 'Нужна двухфакторная проверка',
+  MFA_INVALID: 'Неверный или уже использованный код',
   INTERNAL_ERROR: 'Внутренняя ошибка сервера',
 };
 
@@ -68,6 +72,8 @@ const STATUS: Record<ErrorCode, ContentfulStatusCode> = {
   AI_LIMIT_REACHED: 429,
   AI_BLOCKED: 422,
   AI_CONSENT_REQUIRED: 403,
+  MFA_REQUIRED: 403,
+  MFA_INVALID: 401,
   INTERNAL_ERROR: 500,
 };
 

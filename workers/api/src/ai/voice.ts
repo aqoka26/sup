@@ -1,3 +1,4 @@
+import type { PromptOverrides } from './prompt-store';
 import { VOICE_COMMAND_PARSER } from '@volt/prompts';
 import { voiceCommandSchema, VOICE_COMMANDS, type VoiceCommand } from '@volt/validation';
 import { ApiError } from '../errors';
@@ -85,6 +86,7 @@ export function normalizeVoice(raw: unknown): VoiceCommand {
 export async function parseVoiceCommand(opts: {
   client: GeminiClient;
   models: string[];
+  prompts?: PromptOverrides;
   audio: Uint8Array;
   mimeType: string;
   screen: unknown;
@@ -92,7 +94,7 @@ export async function parseVoiceCommand(opts: {
   const out = await generateStructured({
     client: opts.client,
     models: opts.models,
-    system: VOICE_COMMAND_PARSER,
+    system: opts.prompts?.VOICE_COMMAND_PARSER ?? VOICE_COMMAND_PARSER,
     parts: [
       { inlineData: { mimeType: opts.mimeType, data: toBase64(opts.audio) } },
       {

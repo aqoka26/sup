@@ -1,8 +1,9 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { cors } from 'hono/cors';
 import { secureHeaders } from 'hono/secure-headers';
 import type { AppEnv } from './env';
 import { ApiError, errorBody } from './errors';
+import { adminRoutes } from './routes/admin';
 import { aiRoutes } from './routes/ai';
 import { authRoutes } from './routes/auth';
 import { catalogRoutes } from './routes/catalog';
@@ -10,6 +11,39 @@ import { mediaRoutes } from './routes/media';
 import { meRoutes } from './routes/me';
 import { notificationRoutes } from './routes/notifications';
 import { productRoutes } from './routes/products';
+
+/**
+ * Журнал ошибок 5xx для сводки админ-панели: маршрут как шаблон (без идентификаторов),
+ * код и короткое сообщение. Тела запросов и данные пользователя не записываются.
+ */
+async function logError(
+  db: D1Database,
+  c: Context<AppEnv>,
+  requestId: string,
+  apiErr: ApiError,
+  err: Error,
+): Promise<void> {
+  try {
+    await db
+      .prepare(
+        `INSERT INTO error_logs (id, request_id, method, route, status, code, message, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .bind(
+        crypto.randomUUID(),
+        requestId,
+        c.req.method,
+        c.req.routePath.slice(0, 200),
+        apiErr.status,
+        apiErr.code,
+        (err instanceof ApiError ? err.message : err.name).slice(0, 200),
+        new Date().toISOString(),
+      )
+      .run();
+  } catch {
+    // журнал ошибок не должен ломать ответ
+  }
+}
 
 export function createApp() {
   const app = new Hono<AppEnv>();
@@ -46,19 +80,22 @@ export function createApp() {
     .route('/media', mediaRoutes)
     .route('/notifications', notificationRoutes)
     .route('/ai', aiRoutes)
+    .route('/admin', adminRoutes)
     .route('/', meRoutes);
 
   app.route('/api/v1', v1);
 
   app.notFound((c) => c.json(errorBody(new ApiError('NOT_FOUND'), c.get('requestId')), 404));
-  app.onError((err, c) => {
+  app.onError(async (err, c) => {
     const requestId = c.get('requestId') ?? crypto.randomUUID();
-    if (err instanceof ApiError) return c.json(errorBody(err, requestId), err.status);
-    // Не передаём stack trace клиенту и не логируем тела запросов (могут содержать персональные данные).
-    console.error(
-      JSON.stringify({ level: 'error', requestId, name: err.name, message: err.message }),
-    );
-    return c.json(errorBody(new ApiError('INTERNAL_ERROR'), requestId), 500);
+    const apiErr = err instanceof ApiError ? err : new ApiError('INTERNAL_ERROR');
+    if (!(err instanceof ApiError))
+      // Не передаём stack trace клиенту и не логируем тела запросов (могут содержать персональные данные).
+      console.error(
+        JSON.stringify({ level: 'error', requestId, name: err.name, message: err.message }),
+      );
+    if (apiErr.status >= 500) await logError(c.env.DB, c, requestId, apiErr, err);
+    return c.json(errorBody(apiErr, requestId), apiErr.status);
   });
 
   return app;

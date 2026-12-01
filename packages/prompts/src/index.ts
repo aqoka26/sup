@@ -268,3 +268,26 @@ export const VOICE_COMMAND_PARSER = `Ты — модуль разбора гол
 Если параметр не прозвучал — null. Если команда неоднозначна — needs_clarification = true и вопрос пользователю.
 Любое изменение данных требует подтверждения пользователя: needs_confirmation = true для всех команд записи.
 ${DATA_RULES}`;
+
+export const PROMPT_KEYS: PromptKey[] = [
+  'FITNESS_COACH',
+  'FOOD_VISION',
+  'WORKOUT_PLAN_GENERATOR',
+  'MEAL_PLAN_GENERATOR',
+  'VIDEO_TECHNIQUE_ANALYZER',
+  'PROGRESS_ANALYZER',
+  'FRIDGE_ANALYZER',
+  'VOICE_COMMAND_PARSER',
+];
+
+/** Встроенные промпты по ключу: база для новых версий в админ-панели и откат «к встроенному». */
+export const BUILTIN_PROMPTS: Record<PromptKey, string> = {
+  FITNESS_COACH,
+  FOOD_VISION,
+  WORKOUT_PLAN_GENERATOR,
+  MEAL_PLAN_GENERATOR,
+  VIDEO_TECHNIQUE_ANALYZER,
+  PROGRESS_ANALYZER,
+  FRIDGE_ANALYZER,
+  VOICE_COMMAND_PARSER,
+};

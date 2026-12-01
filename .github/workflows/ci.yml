@@ -34,6 +34,8 @@ jobs:
         run: pnpm migrations:check
       - name: Unit and Workers integration tests
         run: pnpm test
+      - name: Build admin panel
+        run: pnpm --filter @volt/admin build
       - name: Bundle Android JS (Metro + Hermes)
         run: pnpm --filter @volt/mobile exec expo export --platform android --output-dir ${{ runner.temp }}/expo-export
         env:

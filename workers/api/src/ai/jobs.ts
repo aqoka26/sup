@@ -1,3 +1,4 @@
+import type { PromptOverrides } from './prompt-store';
 import type { TechniqueResult } from '@volt/validation';
 import { ApiError } from '../errors';
 import { commitUsage, releaseUsage, reserveUsage, type ModelChoice } from './budget';
@@ -217,6 +218,7 @@ export async function advanceJob(opts: {
   fallbackModels: string[];
   injuries: () => Promise<string[]>;
   now: () => Date;
+  prompts?: PromptOverrides;
 }): Promise<JobView> {
   const { db, client } = opts;
   const row = await load(db, opts.userId, opts.id);
@@ -262,6 +264,7 @@ export async function advanceJob(opts: {
       exercise: params.exerciseName,
       note: params.note,
       injuries: await opts.injuries(),
+      prompts: opts.prompts,
     });
     const done = await finish(
       db,

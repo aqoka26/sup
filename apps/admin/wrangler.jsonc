@@ -1,0 +1,11 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  // Административная панель: только статические файлы (Workers Static Assets), без серверного кода.
+  // API — volt-fit-api; адрес панели должен быть в его CORS_ORIGINS.
+  "name": "volt-fit-admin",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application",
+  },
+}

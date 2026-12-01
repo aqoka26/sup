@@ -13,7 +13,7 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "migrations:check": "node scripts/generate-catalog.mjs --check && node scripts/check-migrations.mjs"
+    "migrations:check": "node scripts/generate-catalog.mjs --check && node scripts/generate-migrations.mjs --check && node scripts/check-migrations.mjs"
   },
   "devDependencies": {
     "@eslint/js": "9.39.5",

@@ -14,6 +14,8 @@ export function analyzeFoodPhoto(
   return api.request<FoodVisionResult>('POST', '/ai/vision/food', {
     rawBody: { bytes, contentType: 'image/jpeg' },
     query: note?.trim() ? { mode, note: note.trim().slice(0, 300) } : { mode },
+    // Распознавание занимает 10–40 с (с запасной моделью — дольше).
+    timeoutMs: 120_000,
   });
 }
 

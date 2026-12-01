@@ -4,7 +4,8 @@ import { Text } from 'react-native';
 import { getProfile } from '../../src/core/data/queries';
 import { listPrograms } from '../../src/core/training/catalog';
 import { useLiveQuery } from '../../src/state/AppProvider';
-import { Card, Screen } from '../../src/ui/components';
+import { isUserProgram } from '../../src/core/ai/plans';
+import { Button, Card, Screen } from '../../src/ui/components';
 import { DIFFICULTY_LABELS, GOAL_LABELS, MATCH_REASON_TEXT } from '../../src/ui/labels';
 import { colors, t } from '../../src/ui/theme';
 
@@ -20,9 +21,14 @@ export default function Programs() {
   }, []);
   return (
     <Screen edges={['bottom']}>
+      <Button label="Составить программу с ИИ" onPress={() => router.push('/programs/generate')} />
       <Text style={t.caption}>Сверху — программы, которые лучше подходят по анкете.</Text>
       {data?.map((m) => (
-        <Card key={m.program.id} title={m.program.name}>
+        <Card
+          key={m.program.id}
+          title={m.program.name}
+          right={isUserProgram(m.program) ? <Text style={t.caption}>Моя</Text> : undefined}
+        >
           <Text style={t.bodySecondary}>{m.program.description}</Text>
           <Text style={t.caption}>
             {m.program.daysPerWeek} дн./нед.

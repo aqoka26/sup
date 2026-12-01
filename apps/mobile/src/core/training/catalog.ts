@@ -57,7 +57,7 @@ export async function saveCatalog(db: SqlDatabase, catalog: TrainingCatalog): Pr
         ],
       );
     }
-    await tx.run('DELETE FROM program_cache');
+    await tx.run("DELETE FROM program_cache WHERE owner = 'catalog'");
     for (const p of catalog.programs)
       await tx.run('INSERT INTO program_cache (id, data_json, sort_name) VALUES (?, ?, ?)', [
         p.id,

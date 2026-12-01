@@ -567,3 +567,163 @@ describe('food photo recognition', () => {
     expect(limited.status).toBe(429);
   });
 });
+
+describe('workout and meal plan generators', () => {
+  const draft = (exerciseId: string) => ({
+    name: 'Сплит на 2 дня',
+    description: null,
+    goalType: 'muscle_gain',
+    splitType: 'upper_lower',
+    durationWeeks: 6,
+    level: 'beginner',
+    days: [
+      {
+        name: 'Верх',
+        exercises: [
+          {
+            exerciseId,
+            sets: 3,
+            repMin: 8,
+            repMax: 12,
+            targetRpe: 8,
+            targetRir: null,
+            restSec: 90,
+            notes: null,
+          },
+          {
+            exerciseId: 'made_up_exercise',
+            sets: 3,
+            repMin: 8,
+            repMax: 12,
+            targetRpe: null,
+            targetRir: 2,
+            restSec: 90,
+            notes: null,
+          },
+        ],
+      },
+      {
+        name: 'Низ',
+        exercises: [
+          {
+            exerciseId,
+            sets: 2,
+            repMin: 10,
+            repMax: 15,
+            targetRpe: null,
+            targetRir: 2,
+            restSec: 60,
+            notes: 'Медленно',
+          },
+        ],
+      },
+    ],
+    progressionRules: ['Двойная прогрессия'],
+    safetyNotes: [],
+  });
+
+  it('generates a program only from available catalog exercises, then saves and lists it', async () => {
+    const u = await readyUser();
+    const ex = await DB.prepare(
+      `SELECT id FROM exercises WHERE status = 'published' AND exercise_type = 'strength' ORDER BY id LIMIT 1`,
+    ).first<{ id: string }>();
+    const requests = fakeGemini(() =>
+      Response.json({
+        candidates: [
+          { content: { role: 'model', parts: [{ text: JSON.stringify(draft(ex!.id)) }] } },
+        ],
+      }),
+    );
+    const r = await call('/ai/plans/workout', { token: u.accessToken, body: { daysPerWeek: 2 } });
+    expect(r.status).toBe(200);
+    expect(r.json.dropped).toEqual(['made_up_exercise']);
+    expect(r.json.draft.days[0].exercises.map((e: { exerciseId: string }) => e.exerciseId)).toEqual(
+      [ex!.id],
+    );
+    expect(typeof r.json.exerciseNames[ex!.id]).toBe('string');
+    const sent = JSON.stringify(requests[0]!.body);
+    expect(sent).toContain(ex!.id);
+    expect(sent).toContain('responseSchema');
+
+    const saved = await call('/ai/programs', {
+      token: u.accessToken,
+      body: { draft: r.json.draft },
+    });
+    expect(saved.status).toBe(201);
+    expect(saved.json).toMatchObject({ name: 'Сплит на 2 дня', daysPerWeek: 2, owner: 'user' });
+    expect(saved.json.days[1].exercises[0]).toMatchObject({
+      workingSets: 2,
+      repMin: 10,
+      notes: 'Медленно',
+    });
+    const bad = await call('/ai/programs', {
+      token: u.accessToken,
+      body: { draft: draft('made_up_exercise') },
+    });
+    expect(bad.status).toBe(400);
+
+    const other = await registered();
+    expect((await call('/ai/programs', { token: other.accessToken })).json.items).toEqual([]);
+    expect(
+      (await call(`/ai/programs/${saved.json.id}`, { token: other.accessToken, method: 'DELETE' }))
+        .status,
+    ).toBe(404);
+    expect(
+      (await call(`/ai/programs/${saved.json.id}`, { token: u.accessToken, method: 'DELETE' }))
+        .status,
+    ).toBe(204);
+    expect((await call('/ai/programs', { token: u.accessToken })).json.items).toEqual([]);
+  });
+
+  it('builds a meal plan, recomputes totals and rejects menus with the user’s allergens', async () => {
+    const u = await readyUser();
+    const ts = new Date().toISOString();
+    await DB.batch([
+      DB.prepare(
+        `INSERT INTO user_goals (id, user_id, goal_type, calories, protein_g, fat_g, carbs_g, water_ml, is_active, started_at, created_at, updated_at)
+         VALUES (?, ?, 'maintenance', 2000, 150, 70, 195, 2500, 1, ?, ?, ?)`,
+      ).bind(crypto.randomUUID(), u.user.id, ts, ts, ts),
+      DB.prepare(`UPDATE profiles SET allergies_json = '["арахис"]' WHERE user_id = ?`).bind(
+        u.user.id,
+      ),
+    ]);
+    const meal = (name: string, calories: number, proteinG: number, ingredient = 'Гречка') => ({
+      meal: 'lunch',
+      name,
+      ingredients: [{ name: ingredient, grams: 100 }],
+      calories,
+      proteinG,
+      fatG: 20,
+      carbsG: 60,
+      substitutions: [],
+    });
+    let plan = {
+      days: [{ day: 1, meals: [meal('Обед', 1000, 70), meal('Ужин', 1300, 60)] }],
+      allergenWarnings: [],
+      notes: null,
+    };
+    fakeGemini(() =>
+      Response.json({
+        candidates: [{ content: { role: 'model', parts: [{ text: JSON.stringify(plan) }] } }],
+      }),
+    );
+    const r = await call('/ai/plans/meal', { token: u.accessToken, body: { days: 1 } });
+    expect(r.status).toBe(200);
+    expect(r.json.dayTotals[0]).toMatchObject({
+      day: 1,
+      calories: 2300,
+      proteinG: 130,
+      calorieDeviation: 0.15,
+    });
+    expect(r.json.warnings).toEqual([
+      'День 1: калорийность отличается от нормы на 15%',
+      'День 1: белка меньше 90% нормы',
+    ]);
+    expect(r.json.shoppingList).toEqual([{ name: 'Гречка', grams: 200 }]);
+
+    plan = { ...plan, days: [{ day: 1, meals: [meal('Салат', 500, 30, 'Арахисовая паста')] }] };
+    const allergic = await call('/ai/plans/meal', { token: u.accessToken, body: { days: 1 } });
+    expect(allergic.status).toBe(503);
+    expect(allergic.json.error.message).toContain('арахис');
+  });
+});

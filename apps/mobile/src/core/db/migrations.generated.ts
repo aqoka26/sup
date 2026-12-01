@@ -20,4 +20,8 @@ export const LOCAL_MIGRATIONS: readonly { name: string; sql: string }[] = [
     name: '0005_planner.sql',
     sql: "-- VOLT FIT AI — local SQLite, part 5: planner and engagement (stage 6).\n\nCREATE TABLE planned_events (\n  id                TEXT PRIMARY KEY,\n  kind              TEXT NOT NULL,\n  title             TEXT NOT NULL,\n  local_date        TEXT NOT NULL,\n  local_time        TEXT,\n  duration_min      INTEGER,\n  remind_before_min INTEGER,\n  program_day_id    TEXT,\n  notes             TEXT,\n  completed_at      TEXT,\n  version           INTEGER NOT NULL DEFAULT 0,\n  sync_status       TEXT NOT NULL DEFAULT 'pending' CHECK (sync_status IN ('synced', 'pending', 'syncing', 'failed', 'conflict')),\n  updated_at        TEXT NOT NULL,\n  deleted_at        TEXT\n);\nCREATE INDEX planned_events_date_idx ON planned_events (local_date);\n\n-- Achievements already shown to the user (to send a positive notification only once).\nCREATE TABLE achievement_log (\n  achievement_id TEXT PRIMARY KEY,\n  unlocked_at    TEXT NOT NULL\n);\n\nUPDATE schema_meta SET value = '5' WHERE key = 'schema_version';\n",
   },
+  {
+    name: '0006_ai.sql',
+    sql: "-- VOLT FIT AI — local SQLite, part 6: AI features (stage 4).\n\n-- Программы пользователя (в том числе составленные ИИ) хранятся рядом со встроенными;\n-- обновление каталога заменяет только встроенные.\nALTER TABLE program_cache ADD COLUMN owner TEXT NOT NULL DEFAULT 'catalog' CHECK (owner IN ('catalog', 'user'));\n",
+  },
 ];

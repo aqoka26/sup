@@ -138,6 +138,28 @@ export default function Coach() {
         Запросов сегодня: {status.usage.used} из {status.usage.limit}
       </Text>
 
+      <Card title="Инструменты">
+        <Row style={{ flexWrap: 'wrap' }}>
+          <Button
+            compact
+            kind="secondary"
+            label="Программа"
+            onPress={() => router.push('/programs/generate')}
+          />
+          <Button
+            compact
+            kind="secondary"
+            label="Меню"
+            onPress={() => router.push('/food/meal-plan')}
+          />
+          <Button
+            compact
+            kind="secondary"
+            label="Фото еды"
+            onPress={() => router.push('/food/photo')}
+          />
+        </Row>
+      </Card>
       <Card title="Быстрые вопросы">
         <View style={styles.chips}>
           {status.quickPrompts.map((q) => (

@@ -2,6 +2,7 @@ import { FOOD_VISION } from '@volt/prompts';
 import { foodVisionResultSchema, type FoodVisionResult } from '@volt/validation';
 import { ApiError } from '../errors';
 import type { GeminiClient, UsageMetadata } from './gemini';
+import { generateStructured } from './structured';
 
 /** Схема ответа для Gemini Structured Output (подмножество OpenAPI; null разрешается явно). */
 const num = { type: 'NUMBER', nullable: true };
@@ -138,53 +139,16 @@ export async function analyzeFoodImage(opts: {
   ]
     .filter(Boolean)
     .join('\n');
-  let lastErr: unknown;
-  for (const model of opts.models) {
-    try {
-      const res = await opts.client.generate(
-        model,
-        {
-          systemInstruction: FOOD_VISION,
-          contents: [
-            {
-              role: 'user',
-              parts: [
-                { inlineData: { mimeType: opts.mimeType, data: toBase64(opts.image) } },
-                { text },
-              ],
-            },
-          ],
-          responseSchema: FOOD_VISION_RESPONSE_SCHEMA,
-          temperature: 0.2,
-          maxOutputTokens: 4096,
-        },
-        // Зависший запрос к модели не держит пользователя: 45 с на попытку, затем запасная модель.
-        AbortSignal.any([
-          AbortSignal.timeout(VISION_TIMEOUT_MS),
-          ...(opts.signal ? [opts.signal] : []),
-        ]),
-      );
-      if (res.promptFeedback?.blockReason) throw new ApiError('AI_BLOCKED');
-      const out = (res.candidates?.[0]?.content?.parts ?? [])
-        .map((p) => ('text' in p && !p.thought ? p.text : ''))
-        .join('');
-      let json: unknown;
-      try {
-        json = JSON.parse(out);
-      } catch {
-        throw new ApiError('AI_UNAVAILABLE', 'Модель вернула некорректный ответ, попробуй ещё раз');
-      }
-      return { result: normalizeVision(json, opts.mode), usage: res.usageMetadata, model };
-    } catch (err) {
-      lastErr = err;
-      const timedOut = err instanceof DOMException && err.name === 'TimeoutError';
-      const overloaded =
-        timedOut ||
-        (err instanceof Error &&
-          'status' in err &&
-          [429, 500, 503].includes((err as { status: number }).status));
-      if (!overloaded) throw err;
-    }
-  }
-  throw lastErr;
+  const out = await generateStructured({
+    client: opts.client,
+    models: opts.models,
+    system: FOOD_VISION,
+    parts: [{ inlineData: { mimeType: opts.mimeType, data: toBase64(opts.image) } }, { text }],
+    schema: FOOD_VISION_RESPONSE_SCHEMA,
+    temperature: 0.2,
+    maxOutputTokens: 4096,
+    timeoutMs: VISION_TIMEOUT_MS,
+    signal: opts.signal,
+  });
+  return { result: normalizeVision(out.json, opts.mode), usage: out.usage, model: out.model };
 }

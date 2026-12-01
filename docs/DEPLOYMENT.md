@@ -62,6 +62,16 @@ VITE_API_URL=https://<api-host>/api/v1 pnpm build && npx wrangler deploy
 Первого владельца назначают один раз командой `wrangler d1 execute … INSERT INTO user_roles (user_id, role, created_at)`;
 при первом входе панель попросит включить двухфакторную защиту.
 
+### Публичный сайт
+
+```bash
+cd apps/website
+VOLT_API_URL=https://<api-host>/api/v1 pnpm deploy
+```
+
+Сборка (`scripts/build.mjs`) вставляет страницы из `src/pages` в общий шаблон и пишет `_headers` с CSP под адрес
+API. Адрес сайта нужно добавить в `CORS_ORIGINS` API и в `EXPO_PUBLIC_SITE_URL` приложения (ссылки на документы).
+
 ## 4. CI
 
 - `.github/workflows/ci.yml` — lint, формат, типы, миграции, тесты, сборка админ-панели и JS-бандла Android, `pnpm audit` на каждый PR.

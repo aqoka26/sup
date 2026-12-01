@@ -1,0 +1,12 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  // Публичный сайт: только статические файлы (Workers Static Assets).
+  // Формы обращаются к volt-fit-api; адрес сайта должен быть в его CORS_ORIGINS.
+  "name": "volt-fit-site",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./dist",
+    "html_handling": "drop-trailing-slash",
+    "not_found_handling": "404-page",
+  },
+}

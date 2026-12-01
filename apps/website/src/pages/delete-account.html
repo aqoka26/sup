@@ -1,0 +1,115 @@
+<!-- title: Удаление аккаунта | description: Как удалить аккаунт VOLT FIT AI и все связанные данные — в приложении или на сайте. | nav: Удаление аккаунта -->
+<h1>Удаление аккаунта</h1>
+<p class="lead">
+  Удаление необратимо: с сервера сразу стираются профиль, дневники тренировок и питания, замеры,
+  переписка с ИИ, загруженные файлы и все сессии входа.
+</p>
+
+<h2>Что удаляется и что остаётся</h2>
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>Данные</th>
+        <th>Что происходит</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Аккаунт, профиль, цели, согласия</td>
+        <td>Удаляются сразу</td>
+      </tr>
+      <tr>
+        <td>Тренировки, питание, вода, замеры, планы, добавки</td>
+        <td>Удаляются сразу</td>
+      </tr>
+      <tr>
+        <td>Фото прогресса в облаке и другие загруженные файлы</td>
+        <td>Удаляются сразу</td>
+      </tr>
+      <tr>
+        <td>Переписка с ИИ-тренером и память ИИ</td>
+        <td>Удаляются сразу</td>
+      </tr>
+      <tr>
+        <td>Данные на телефоне</td>
+        <td>
+          Удаляются при удалении из приложения; при удалении на сайте — вместе с приложением или
+          через «Очистить данные» в настройках Android
+        </td>
+      </tr>
+      <tr>
+        <td>Запись в журнале «аккаунт удалён» (идентификатор без email и содержимого)</td>
+        <td>Хранится для безопасности и учёта запросов</td>
+      </tr>
+      <tr>
+        <td>Журнал ошибок сервера (без содержимого запросов)</td>
+        <td>Стирается автоматически через 30 дней</td>
+      </tr>
+      <tr>
+        <td>Обращения в поддержку, отправленные с email</td>
+        <td>Удаляются по запросу</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+<h2>Способ 1. В приложении</h2>
+<p>Профиль → Удалить аккаунт → «Удалить навсегда».</p>
+
+<h2>Способ 2. На сайте — если аккаунт с email и паролем</h2>
+<form class="box" data-delete>
+  <div data-step="login" class="stack">
+    <label>
+      Email
+      <input type="email" name="email" autocomplete="username" required maxlength="254" />
+    </label>
+    <label>
+      Пароль
+      <input
+        type="password"
+        name="password"
+        autocomplete="current-password"
+        required
+        maxlength="128"
+      />
+    </label>
+    <button class="btn secondary" type="submit">Войти</button>
+  </div>
+  <div data-step="confirm" hidden class="stack">
+    <p>
+      Вход выполнен. Чтобы удалить аккаунт и все данные без возможности восстановления, введи
+      <strong>DELETE</strong>.
+    </p>
+    <label>
+      Подтверждение
+      <input type="text" name="confirm" autocomplete="off" pattern="DELETE" />
+    </label>
+    <button class="btn danger" type="submit">Удалить аккаунт навсегда</button>
+  </div>
+  <p class="status" role="status" hidden></p>
+</form>
+
+<h2>Способ 3. Запрос в поддержку — если войти не получается</h2>
+<p>
+  Для аккаунтов через Google и если пароль утерян. Укажи email аккаунта: мы проверим, что запрос
+  отправил владелец, и удалим аккаунт не позднее чем через 30 дней. Гостевой аккаунт не привязан к
+  email, поэтому удалить его можно только из приложения: Профиль → Удалить аккаунт.
+</p>
+<form class="box" data-support="account_deletion">
+  <label>
+    Email аккаунта
+    <input type="email" name="contactEmail" autocomplete="email" required maxlength="254" />
+  </label>
+  <label>
+    Комментарий
+    <textarea name="message" required maxlength="5000">
+Прошу удалить мой аккаунт VOLT FIT AI и все связанные данные.</textarea>
+  </label>
+  <label class="hp" aria-hidden="true">
+    Не заполняй это поле
+    <input type="text" name="website" tabindex="-1" autocomplete="off" />
+  </label>
+  <button class="btn" type="submit">Отправить запрос</button>
+  <p class="status" role="status" hidden></p>
+</form>

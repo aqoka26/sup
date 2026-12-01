@@ -3,6 +3,7 @@ import { cors } from 'hono/cors';
 import { secureHeaders } from 'hono/secure-headers';
 import type { AppEnv } from './env';
 import { ApiError, errorBody } from './errors';
+import { publicRoutes } from './routes/public';
 import { adminRoutes } from './routes/admin';
 import { aiRoutes } from './routes/ai';
 import { authRoutes } from './routes/auth';
@@ -81,6 +82,7 @@ export function createApp() {
     .route('/notifications', notificationRoutes)
     .route('/ai', aiRoutes)
     .route('/admin', adminRoutes)
+    .route('/public', publicRoutes)
     .route('/', meRoutes);
 
   app.route('/api/v1', v1);

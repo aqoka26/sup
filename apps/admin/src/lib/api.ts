@@ -115,8 +115,9 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
 
 export const get = <T>(path: string) => api<T>('GET', path);
 
-export async function login(email: string, password: string): Promise<void> {
-  const res = await fetch(`${API_URL}/auth/email/login`, {
+/** Вход или регистрация. Новый аккаунт получает доступ к панели только после выдачи роли владельцем. */
+export async function login(email: string, password: string, register = false): Promise<void> {
+  const res = await fetch(`${API_URL}/auth/email/${register ? 'register' : 'login'}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, password, platform: 'web', deviceName: 'Админ-панель' }),

@@ -14,11 +14,14 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   scheme: 'voltfit',
   version: '0.1.0',
   orientation: 'portrait',
+  // Иконки генерируются из векторного знака: node scripts/generate-icons.mjs
+  icon: './assets/icon.png',
   userInterfaceStyle: 'dark',
   backgroundColor: '#0D0F12',
   android: {
     package: 'ai.voltfit.app',
-    versionCode: 1,
+    // Номер сборки: в CI задаётся ANDROID_VERSION_CODE (номер запуска), локально — 1.
+    versionCode: Number(process.env.ANDROID_VERSION_CODE ?? '1'),
     // Только нужные разрешения: камера — сканер штрихкодов и фото прогресса; Health Connect —
     // только чтение шагов, сна, пульса покоя и веса (запрашиваются в приложении по выбору).
     // Уведомления — для напоминаний (Android 13+ спрашивает разрешение в приложении).
@@ -34,14 +37,21 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       'android.permission.health.READ_RESTING_HEART_RATE',
       'android.permission.health.READ_WEIGHT',
     ],
-    adaptiveIcon: { backgroundColor: '#0D0F12' },
+    adaptiveIcon: {
+      foregroundImage: './assets/adaptive-icon.png',
+      monochromeImage: './assets/adaptive-monochrome.png',
+      backgroundColor: '#0D0F12',
+    },
   },
   plugins: [
     'expo-router',
     'expo-sqlite',
     'expo-secure-store',
     'expo-font',
-    ['expo-splash-screen', { backgroundColor: '#0D0F12', imageWidth: 160 }],
+    [
+      'expo-splash-screen',
+      { image: './assets/splash-icon.png', backgroundColor: '#0D0F12', imageWidth: 160 },
+    ],
     ['expo-local-authentication', { faceIDPermission: 'Подтверждение входа в VOLT FIT AI' }],
     [
       'expo-camera',
@@ -73,7 +83,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     'react-native-health-connect',
     ['expo-build-properties', { android: { minSdkVersion: 26 } }],
     // Локальные уведомления; push (итоги недели) — после добавления ключа FCM в проект EAS.
-    ['expo-notifications', { color: '#CCFF00', defaultChannel: 'custom' }],
+    [
+      'expo-notifications',
+      { icon: './assets/notification-icon.png', color: '#CCFF00', defaultChannel: 'custom' },
+    ],
     // Виджет рабочего стола «Сегодня»: калории, БЖУ, вода (+250 мл), следующая тренировка.
     // Android обновляет виджеты не чаще раза в 30 минут; данные берутся из снимка приложения.
     [

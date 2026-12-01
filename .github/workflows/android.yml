@@ -1,0 +1,95 @@
+name: Android build
+
+# Сборка Android без аккаунта Expo: expo prebuild + Gradle на раннере GitHub (Android SDK уже установлен).
+# APK подписан отладочным ключом — для установки на телефон и тестирования без Google Play.
+# AAB для Google Play подписывается ключом загрузки, только если заданы секреты репозитория
+# ANDROID_UPLOAD_KEYSTORE_BASE64, ANDROID_UPLOAD_KEYSTORE_PASSWORD, ANDROID_UPLOAD_KEY_ALIAS,
+# ANDROID_UPLOAD_KEY_PASSWORD; без них AAB не публикуется.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/mobile/**'
+      - 'packages/**'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/android.yml'
+  pull_request:
+    paths:
+      - 'apps/mobile/app.config.ts'
+      - 'apps/mobile/assets/**'
+      - 'apps/mobile/package.json'
+      - '.github/workflows/android.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      ANDROID_VERSION_CODE: ${{ github.run_number }}
+      EXPO_PUBLIC_API_URL: https://volt-fit-api.aqoka26.workers.dev/api/v1
+      EXPO_PUBLIC_SITE_URL: https://volt-fit-site.aqoka26.workers.dev
+      NODE_ENV: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: pnpm install --frozen-lockfile
+      - name: Generate native Android project
+        working-directory: apps/mobile
+        run: pnpm exec expo prebuild --platform android --no-install --clean
+      - name: Build APK and AAB (release)
+        working-directory: apps/mobile/android
+        run: ./gradlew assembleRelease bundleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64
+      - name: Collect artifacts
+        run: |
+          mkdir -p out
+          cp apps/mobile/android/app/build/outputs/apk/release/app-release.apk out/volt-fit-ai-${{ github.run_number }}.apk
+          cp apps/mobile/android/app/build/outputs/bundle/release/app-release.aab out/app-release-unsigned-upload.aab
+          ls -l out
+      - name: Sign AAB with the upload key
+        id: sign
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "Upload key secrets are not set: AAB is not published."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          # Gradle подписывает release отладочным ключом; заменяем подпись ключом загрузки.
+          zip -d out/app-release-unsigned-upload.aab 'META-INF/*' || true
+          jarsigner -sigalg SHA256withRSA -digestalg SHA-256 -keystore "$RUNNER_TEMP/upload.jks" \
+            -storepass "$KEYSTORE_PASSWORD" -keypass "$KEY_PASSWORD" \
+            -signedjar out/volt-fit-ai-${{ github.run_number }}.aab out/app-release-unsigned-upload.aab "$KEY_ALIAS"
+          rm -f "$RUNNER_TEMP/upload.jks"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: volt-fit-ai-apk-${{ github.run_number }}
+          path: out/*.apk
+          retention-days: 30
+      - if: steps.sign.outputs.signed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: volt-fit-ai-aab-${{ github.run_number }}
+          path: out/volt-fit-ai-*.aab
+          retention-days: 30

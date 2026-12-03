@@ -1,4 +1,5 @@
 import { addDays, localDayBoundsUtc, toLocalDate } from '@volt/calculations';
+import type { FoodEntryData } from '@volt/validation';
 import type { ActionContext } from '../data/actions';
 import type { SqlExecutor } from '../db/types';
 import { getSetting, setSetting } from '../training/workout';
@@ -10,7 +11,16 @@ import { getRecovery, saveRecovery } from './recovery';
  * телефона и часов), сон — объединение пересекающихся сессий, вес и пульс — по id записи.
  * Источник (пакет приложения) сохраняется в dataSources. Ручные значения не перезаписываются.
  */
-export const HEALTH_TYPES = ['steps', 'sleep', 'resting_heart_rate', 'weight'] as const;
+export const HEALTH_TYPES = [
+  'steps',
+  'sleep',
+  'resting_heart_rate',
+  'heart_rate',
+  'weight',
+  'body_fat',
+  'hydration',
+  'nutrition',
+] as const;
 export type HealthType = (typeof HEALTH_TYPES)[number];
 
 export const HC_TYPES_KEY = 'health_connect_types';
@@ -32,6 +42,35 @@ export interface HealthReader {
     startIso: string,
     endIso: string,
   ): Promise<{ id: string; time: string; kg: number; origin: string | null }[]>;
+  /** Замеры пульса (часы, браслет): все отсчёты за период. */
+  heartRateSamples?(startIso: string, endIso: string): Promise<{ time: string; bpm: number }[]>;
+  bodyFat?(
+    startIso: string,
+    endIso: string,
+  ): Promise<{ id: string; time: string; percent: number; origin: string | null }[]>;
+  hydration?(
+    startIso: string,
+    endIso: string,
+  ): Promise<{ id: string; time: string; ml: number; origin: string | null }[]>;
+  nutrition?(startIso: string, endIso: string): Promise<HealthMeal[]>;
+}
+
+/** Приём пищи, записанный в Health Connect другим приложением (порция целиком). */
+export interface HealthMeal {
+  id: string;
+  time: string;
+  name: string | null;
+  /** 0 — неизвестно, 1 — завтрак, 2 — обед, 3 — ужин, 4 — перекус (константы Health Connect). */
+  mealType: number;
+  kcal: number | null;
+  proteinG: number | null;
+  fatG: number | null;
+  carbsG: number | null;
+  fiberG: number | null;
+  sugarG: number | null;
+  saturatedFatG: number | null;
+  sodiumG: number | null;
+  origin: string | null;
 }
 
 export async function getEnabledHealthTypes(db: SqlExecutor): Promise<HealthType[]> {
@@ -98,11 +137,46 @@ export interface HealthImportResult {
   sleepDays: number;
   heartRateDays: number;
   weights: number;
+  bodyFat: number;
+  waterEntries: number;
+  meals: number;
+  /** Типы, которые не удалось прочитать (нет разрешения, сбой Health Connect). Остальные импортированы. */
+  errors: { type: HealthType; message: string }[];
+}
+
+const MEAL_IDS = ['meal-breakfast', 'meal-lunch', 'meal-dinner', 'meal-snack'] as const;
+
+/** Приём пищи по типу Health Connect, а если он неизвестен — по местному времени. */
+export function mealTypeFor(mealType: number, localHour: number): (typeof MEAL_IDS)[number] {
+  if (mealType >= 1 && mealType <= 4) return MEAL_IDS[mealType - 1]!;
+  if (localHour >= 5 && localHour < 11) return 'meal-breakfast';
+  if (localHour >= 11 && localHour < 16) return 'meal-lunch';
+  if (localHour >= 16 && localHour < 22) return 'meal-dinner';
+  return 'meal-snack';
 }
 
 /**
+ * Оценка пульса покоя по отсчётам за день, если часы не пишут RestingHeartRate:
+ * 10-й процентиль (нижние значения дня, обычно сон и покой). Нужно не меньше 30 отсчётов.
+ */
+export function estimateRestingHeartRate(samples: readonly { bpm: number }[]): number | null {
+  const v = samples
+    .map((s) => s.bpm)
+    .filter((b) => b >= 25 && b <= 220)
+    .sort((a, b) => a - b);
+  if (v.length < 30) return null;
+  return Math.round(v[Math.floor(v.length * 0.1)]!);
+}
+
+const errorText = (e: unknown) => {
+  const m = e instanceof Error ? e.message : String(e);
+  return /SecurityException|permission/i.test(m) ? 'нет разрешения' : m.slice(0, 200);
+};
+
+/**
  * Импорт за последние `days` дней (включая сегодня). Повторный запуск безопасен:
- * значения дня пересчитываются, уже импортированные взвешивания не дублируются.
+ * значения дня пересчитываются, уже импортированные записи (вес, вода, еда) не дублируются.
+ * Сбой чтения одного типа не останавливает остальные — он попадает в errors.
  */
 export async function importHealthData(
   ctx: ActionContext,
@@ -119,8 +193,26 @@ export async function importHealthData(
     sleepDays: 0,
     heartRateDays: 0,
     weights: 0,
+    bodyFat: 0,
+    waterEntries: 0,
+    meals: 0,
+    errors: [],
   };
   const nowIso = ctx.now().toISOString();
+  const failed = new Set<HealthType>();
+  const attempt = async <T>(type: HealthType, fn: () => Promise<T>): Promise<T | null> => {
+    if (!types.includes(type) || failed.has(type)) return null;
+    try {
+      return await fn();
+    } catch (e) {
+      failed.add(type);
+      res.errors.push({ type, message: errorText(e) });
+      return null;
+    }
+  };
+  const rangeStart = new Date(
+    localDayBoundsUtc(addDays(today, -(days - 1)), ctx.timeZone).startMs,
+  ).toISOString();
 
   for (let i = days - 1; i >= 0; i--) {
     const date = addDays(today, -i);
@@ -139,19 +231,20 @@ export async function importHealthData(
       dataSources: [],
     };
 
-    if (types.includes('steps') && canSet(existing?.steps)) {
-      const s = await reader.steps(start, end);
-      if (s.count > 0) {
+    if (canSet(existing?.steps)) {
+      const s = await attempt('steps', () => reader.steps(start, end));
+      if (s && s.count > 0) {
         patch.steps = Math.min(200_000, Math.round(s.count));
         patch.dataSources.push(...(s.origins.length ? s.origins.map(source) : [source(null)]));
         res.stepsDays += 1;
       }
     }
-    if (types.includes('sleep') && canSet(existing?.sleepMinutes)) {
+    if (canSet(existing?.sleepMinutes)) {
       // Сон относится к дню пробуждения: сессии, закончившиеся в этот день.
-      const sessions = (
-        await reader.sleepSessions(new Date(startMs - 18 * 3600_000).toISOString(), end)
-      ).filter((s) => {
+      const all = await attempt('sleep', () =>
+        reader.sleepSessions(new Date(startMs - 18 * 3600_000).toISOString(), end),
+      );
+      const sessions = (all ?? []).filter((s) => {
         const e = Date.parse(s.endTime);
         return e >= startMs && e < endMs;
       });
@@ -162,27 +255,35 @@ export async function importHealthData(
         res.sleepDays += 1;
       }
     }
-    if (types.includes('resting_heart_rate') && canSet(existing?.restingHeartRate)) {
-      const hr = (await reader.restingHeartRate(start, end)).sort((a, b) =>
-        a.time.localeCompare(b.time),
-      );
+    if (canSet(existing?.restingHeartRate)) {
+      const hr = (
+        (await attempt('resting_heart_rate', () => reader.restingHeartRate(start, end))) ?? []
+      )
+        .slice()
+        .sort((a, b) => a.time.localeCompare(b.time));
       const last = hr[hr.length - 1];
       if (last && last.bpm >= 25 && last.bpm <= 220) {
         patch.restingHeartRate = Math.round(last.bpm);
         patch.dataSources.push(source(last.origin));
         res.heartRateDays += 1;
+      } else if (reader.heartRateSamples) {
+        const read = reader.heartRateSamples.bind(reader);
+        const samples = await attempt('heart_rate', () => read(start, end));
+        const est = samples ? estimateRestingHeartRate(samples) : null;
+        if (est !== null) {
+          patch.restingHeartRate = est;
+          patch.dataSources.push('health_connect:heart_rate_estimate');
+          res.heartRateDays += 1;
+        }
       }
     }
     if (patch.dataSources.length) await saveRecovery(ctx, date, patch);
   }
 
-  if (types.includes('weight')) {
-    const from = new Date(
-      localDayBoundsUtc(addDays(today, -(days - 1)), ctx.timeZone).startMs,
-    ).toISOString();
-    const weights = await reader.weights(from, nowIso);
+  const weights = await attempt('weight', () => reader.weights(rangeStart, nowIso));
+  if (weights) {
     let latest: { time: string; kg: number } | null = null;
-    for (const w of weights.sort((a, b) => a.time.localeCompare(b.time))) {
+    for (const w of weights.slice().sort((a, b) => a.time.localeCompare(b.time))) {
       if (!(w.kg >= 25 && w.kg <= 350)) continue;
       if (await alreadyImported(db, 'weight', w.id)) continue;
       const id = ctx.newId();
@@ -206,6 +307,101 @@ export async function importHealthData(
       if (!newer?.n) await ctx.store.patch('profiles', profileId, { currentWeightKg: latest.kg });
     }
   }
+
+  if (reader.bodyFat) {
+    const read = reader.bodyFat.bind(reader);
+    for (const b of (await attempt('body_fat', () => read(rangeStart, nowIso))) ?? []) {
+      if (!(b.percent > 2 && b.percent < 75)) continue;
+      if (await alreadyImported(db, 'body_fat', b.id)) continue;
+      await ctx.store.save('body_measurements', ctx.newId(), {
+        localDate: toLocalDate(new Date(b.time), ctx.timeZone),
+        measuredAt: new Date(b.time).toISOString(),
+        note: b.origin ? `Health Connect: ${b.origin}` : 'Health Connect',
+        source: 'health_connect',
+        values: [
+          {
+            metric: 'body_fat_percent',
+            side: 'none',
+            value: Math.round(b.percent * 10) / 10,
+            unit: 'percent',
+            method: null,
+          },
+        ],
+      });
+      await markImported(db, 'body_fat', b.id, nowIso);
+      res.bodyFat += 1;
+    }
+  }
+
+  if (reader.hydration) {
+    const read = reader.hydration.bind(reader);
+    for (const h of (await attempt('hydration', () => read(rangeStart, nowIso))) ?? []) {
+      const ml = Math.round(h.ml);
+      if (ml < 1 || ml > 5000) continue;
+      if (await alreadyImported(db, 'hydration', h.id)) continue;
+      await ctx.store.save('water_entries', ctx.newId(), {
+        localDate: toLocalDate(new Date(h.time), ctx.timeZone),
+        amountMl: ml,
+        consumedAt: new Date(h.time).toISOString(),
+      });
+      await markImported(db, 'hydration', h.id, nowIso);
+      res.waterEntries += 1;
+    }
+  }
+
+  if (reader.nutrition) {
+    const read = reader.nutrition.bind(reader);
+    const hourFmt = new Intl.DateTimeFormat('en-GB', {
+      timeZone: ctx.timeZone,
+      hour: '2-digit',
+      hourCycle: 'h23',
+    });
+    const g = (v: number | null) => (v === null ? null : Math.round(v * 10) / 10);
+    for (const m of (await attempt('nutrition', () => read(rangeStart, nowIso))) ?? []) {
+      if (m.kcal === null && m.proteinG === null && m.fatG === null && m.carbsG === null) continue;
+      if (await alreadyImported(db, 'nutrition', m.id)) continue;
+      const at = new Date(m.time);
+      await ctx.store.save('food_entries', ctx.newId(), {
+        localDate: toLocalDate(at, ctx.timeZone),
+        mealTypeId: mealTypeFor(m.mealType, Number(hourFmt.format(at))),
+        productId: null,
+        userProductId: null,
+        recipeId: null,
+        name: (m.name?.trim() || 'Приём пищи из Health Connect').slice(0, 160),
+        amount: 1,
+        unit: 'serving',
+        calories: m.kcal === null ? null : Math.round(m.kcal),
+        proteinG: g(m.proteinG),
+        fatG: g(m.fatG),
+        carbsG: g(m.carbsG),
+        fiberG: g(m.fiberG),
+        sugarG: g(m.sugarG),
+        // Health Connect хранит натрий; соль = натрий × 2,5.
+        saltG: m.sodiumG === null ? null : g(m.sodiumG * 2.5),
+        saturatedFatG: g(m.saturatedFatG),
+        source: 'user_input',
+        isEstimate: false,
+        eatenAt: at.toISOString(),
+      } satisfies FoodEntryData);
+      await markImported(db, 'nutrition', m.id, nowIso);
+      res.meals += 1;
+    }
+  }
+
   await setSetting(db, HC_LAST_IMPORT_KEY, nowIso);
   return res;
+}
+
+/** Минимальный интервал автоматической синхронизации при открытии приложения. */
+export const HC_AUTO_INTERVAL_MS = 15 * 60_000;
+
+/**
+ * Сколько дней перечитывать при автосинхронизации: с последнего импорта (минимум 2 дня —
+ * часы досылают данные с задержкой), но не больше 30.
+ */
+export function autoSyncDays(lastIso: string | null, now: Date): number {
+  if (!lastIso) return 30;
+  const ms = now.getTime() - Date.parse(lastIso);
+  if (!Number.isFinite(ms) || ms < 0) return 2;
+  return Math.min(30, Math.max(2, Math.ceil(ms / 86_400_000) + 1));
 }

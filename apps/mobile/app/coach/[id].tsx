@@ -6,7 +6,6 @@ import {
   ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -29,6 +28,7 @@ import { plainText } from '../../src/core/ai/markdown';
 import { useAccount } from '../../src/state/AppProvider';
 import { Button, ErrorText } from '../../src/ui/components';
 import { Markdown } from '../../src/ui/Markdown';
+import { useKeyboardOffset } from '../../src/ui/keyboard';
 import { ProposalCard } from '../../src/ui/ProposalCard';
 import { colors, radii, spacing, t } from '../../src/ui/theme';
 
@@ -38,6 +38,13 @@ interface UiMessage extends ChatMessage {
 }
 
 const MAX_LEN = 4000;
+
+const SUGGESTIONS = [
+  'Что запланировано на эту неделю?',
+  'Что съесть после тренировки?',
+  'Почему стоит вес?',
+  'Как восстановиться к завтра?',
+];
 
 export default function CoachChat() {
   const params = useLocalSearchParams<{ id: string; prompt?: string }>();
@@ -55,6 +62,7 @@ export default function CoachChat() {
   const abort = useRef<AbortController | null>(null);
   const scroll = useRef<ScrollViewInstance>(null);
   const autoSent = useRef(false);
+  const kbOffset = useKeyboardOffset();
   const streaming = abort.current !== null || messages.some((m) => m.status === 'streaming');
 
   useEffect(() => {
@@ -250,7 +258,8 @@ export default function CoachChat() {
       />
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior="padding"
+        keyboardVerticalOffset={kbOffset}
       >
         <ScrollView
           ref={scroll}
@@ -262,10 +271,27 @@ export default function CoachChat() {
             <ActivityIndicator color={colors.primary} accessibilityLabel="Загрузка" />
           ) : null}
           {!loading && messages.length === 0 ? (
-            <Text style={t.bodySecondary}>
-              Спроси о тренировках, питании или восстановлении. Тренер видит твой профиль, норму и
-              журнал за сегодня.
-            </Text>
+            <View style={styles.empty}>
+              <Text style={styles.emptyIcon}>⚡</Text>
+              <Text style={[t.h3, { textAlign: 'center' }]}>Чем помочь?</Text>
+              <Text style={[t.bodySecondary, { textAlign: 'center' }]}>
+                Тренер видит твой профиль, норму, дневник и календарь. Изменения он только
+                предлагает, применяешь их ты.
+              </Text>
+              <View style={styles.suggestions}>
+                {SUGGESTIONS.map((q) => (
+                  <Pressable
+                    key={q}
+                    accessibilityRole="button"
+                    accessibilityLabel={q}
+                    onPress={() => void run('send', q)}
+                    style={({ pressed }) => [styles.suggestion, pressed && { opacity: 0.7 }]}
+                  >
+                    <Text style={t.body}>{q}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
           ) : null}
           {messages.map((m) =>
             m.role === 'user' ? (
@@ -321,24 +347,48 @@ export default function CoachChat() {
           )}
           <ErrorText>{error}</ErrorText>
         </ScrollView>
-        <Text style={[t.caption, styles.disclaimer]}>
-          Тренер может ошибаться и не заменяет врача. Проверяй цифры перед применением.
-        </Text>
         <View style={styles.inputBar}>
-          <TextInput
-            accessibilityLabel="Сообщение тренеру"
-            style={styles.input}
-            value={input}
-            onChangeText={(v) => setInput(v.slice(0, MAX_LEN))}
-            placeholder="Спроси тренера…"
-            placeholderTextColor={colors.disabled}
-            multiline
-          />
-          {streaming ? (
-            <Button compact kind="secondary" label="Стоп" onPress={() => abort.current?.abort()} />
-          ) : (
-            <Button compact label="Отправить" disabled={!input.trim()} onPress={send} />
-          )}
+          <View style={styles.inputWrap}>
+            <TextInput
+              accessibilityLabel="Сообщение тренеру"
+              style={styles.input}
+              value={input}
+              onChangeText={(v) => setInput(v.slice(0, MAX_LEN))}
+              placeholder="Сообщение тренеру…"
+              placeholderTextColor={colors.disabled}
+              multiline
+            />
+            {streaming ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Остановить ответ"
+                onPress={() => abort.current?.abort()}
+                style={[styles.sendButton, styles.stopButton]}
+              >
+                <View style={styles.stopIcon} />
+              </Pressable>
+            ) : (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Отправить"
+                accessibilityState={{ disabled: !input.trim() }}
+                disabled={!input.trim()}
+                onPress={send}
+                style={({ pressed }) => [
+                  styles.sendButton,
+                  !input.trim() && styles.sendDisabled,
+                  pressed && { opacity: 0.8 },
+                ]}
+              >
+                <Text style={[styles.sendIcon, !input.trim() && { color: colors.disabled }]}>
+                  ↑
+                </Text>
+              </Pressable>
+            )}
+          </View>
+          <Text style={[t.caption, styles.disclaimer]}>
+            Тренер может ошибаться и не заменяет врача
+          </Text>
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -361,37 +411,80 @@ function Action({ label, onPress }: { label: string; onPress: () => void }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
-  list: { padding: spacing.md, gap: spacing.sm, paddingBottom: spacing.lg },
-  bubble: { borderRadius: radii.card, padding: spacing.sm, gap: spacing.xs, maxWidth: '100%' },
-  user: { alignSelf: 'flex-end', backgroundColor: colors.primary, maxWidth: '85%' },
+  list: { padding: spacing.md, gap: spacing.sm, paddingBottom: spacing.lg, flexGrow: 1 },
+  bubble: { borderRadius: radii.cardLarge, padding: spacing.sm, gap: spacing.xs, maxWidth: '100%' },
+  user: {
+    alignSelf: 'flex-end',
+    backgroundColor: colors.primary,
+    maxWidth: '85%',
+    borderBottomRightRadius: radii.sm,
+    paddingHorizontal: spacing.md,
+  },
   bot: {
-    alignSelf: 'stretch',
+    alignSelf: 'flex-start',
     backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
+    borderBottomLeftRadius: radii.sm,
+    maxWidth: '94%',
+    paddingHorizontal: spacing.md,
   },
   thinking: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   actions: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.xxs },
   action: { minHeight: 32, justifyContent: 'center' },
-  disclaimer: { paddingHorizontal: spacing.md, textAlign: 'center' },
+  empty: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingVertical: spacing.xl,
+  },
+  emptyIcon: { fontSize: 40, color: colors.primary },
+  suggestions: { gap: spacing.xs, alignSelf: 'stretch', marginTop: spacing.sm },
+  suggestion: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    backgroundColor: colors.card,
+  },
+  disclaimer: { textAlign: 'center', fontSize: 11, lineHeight: 14 },
   inputBar: {
+    paddingHorizontal: spacing.sm,
+    paddingTop: spacing.xs,
+    paddingBottom: spacing.xxs,
+    gap: spacing.xxs,
+    backgroundColor: colors.background,
+  },
+  inputWrap: {
     flexDirection: 'row',
     alignItems: 'flex-end',
     gap: spacing.xs,
-    padding: spacing.sm,
-    borderTopWidth: 1,
-    borderTopColor: colors.divider,
+    paddingLeft: spacing.md,
+    paddingRight: 4,
+    paddingVertical: 4,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
     backgroundColor: colors.card,
   },
   input: {
     flex: 1,
-    minHeight: 44,
+    minHeight: 40,
     maxHeight: 140,
     color: colors.textPrimary,
-    backgroundColor: colors.surfaceSecondary,
-    borderRadius: radii.md,
-    paddingHorizontal: spacing.sm,
     paddingVertical: spacing.xs,
     ...t.body,
   },
+  sendButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sendDisabled: { backgroundColor: colors.surfaceSecondary },
+  sendIcon: { fontSize: 22, lineHeight: 24, fontWeight: '700', color: colors.onPrimary },
+  stopButton: { backgroundColor: colors.surfaceSecondary },
+  stopIcon: { width: 14, height: 14, borderRadius: 3, backgroundColor: colors.textPrimary },
 });

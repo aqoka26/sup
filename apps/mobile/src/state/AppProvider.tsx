@@ -14,6 +14,8 @@ import {
   type ReactNode,
 } from 'react';
 import { AppState, Platform } from 'react-native';
+import { getProfile } from '../core/data/queries';
+import { autoSyncHealth } from '../core/progress/health-connect-native';
 import { ApiClient, describeError } from '../core/api/client';
 import { SessionManager, type SessionUser } from '../core/auth/session';
 import type { ActionContext } from '../core/data/actions';
@@ -108,6 +110,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const runSync = useCallback(
     async (acc: Account) => {
       setSyncing(true);
+      try {
+        // Health Connect: шаги, сон, пульс, вес, вода и еда подтягиваются сами (не чаще раза
+        // в 15 минут) и уходят на сервер в этой же синхронизации.
+        const profile = await getProfile(acc.db);
+        const hc = await autoSyncHealth(acc.actions, profile?.id ?? null);
+        if (hc) acc.store.bus.emit('sync');
+      } catch {
+        // Повторим при следующей синхронизации.
+      }
       try {
         await acc.engine.sync();
       } catch {

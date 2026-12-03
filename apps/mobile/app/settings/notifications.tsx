@@ -68,6 +68,9 @@ export default function NotificationSettings() {
         waterTo: loaded.water.to,
         measure: loaded.measurements.time,
         report: loaded.weeklyReport.time,
+        breakfast: loaded.mealTimes.breakfast,
+        lunch: loaded.mealTimes.lunch,
+        dinner: loaded.mealTimes.dinner,
       });
       setPerm(await notificationPermission().catch(() => 'undetermined' as const));
     })();
@@ -99,6 +102,7 @@ export default function NotificationSettings() {
       water: { ...s.water, from: time('waterFrom'), to: time('waterTo') },
       measurements: { ...s.measurements, time: time('measure') },
       weeklyReport: { ...s.weeklyReport, time: time('report') },
+      mealTimes: { breakfast: time('breakfast'), lunch: time('lunch'), dinner: time('dinner') },
     };
     await saveReminderSettings(account.db, next);
     await setTrainingWeekdays(account.db, days);
@@ -302,6 +306,32 @@ export default function NotificationSettings() {
             onChangeText={(v) => setTime('report', v)}
             error={timeError('report')}
           />
+        </Card>
+      ) : null}
+
+      {s.enabled.meals ? (
+        <Card title="Питание">
+          <Row style={{ gap: spacing.sm }}>
+            {(
+              [
+                ['breakfast', 'Завтрак'],
+                ['lunch', 'Обед'],
+                ['dinner', 'Ужин'],
+              ] as const
+            ).map(([k, label]) => (
+              <View key={k} style={{ flex: 1 }}>
+                <Field
+                  label={label}
+                  value={time(k)}
+                  onChangeText={(v) => setTime(k, v)}
+                  error={timeError(k)}
+                />
+              </View>
+            ))}
+          </Row>
+          <Text style={t.caption}>
+            Если приём пищи уже записан в дневник, напоминание о нём на сегодня снимается.
+          </Text>
         </Card>
       ) : null}
 

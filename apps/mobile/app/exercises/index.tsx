@@ -2,7 +2,11 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { getProfile } from '../../src/core/data/queries';
-import { getReference, searchExercises } from '../../src/core/training/catalog';
+import {
+  getReference,
+  searchExercises,
+  type CachedExercise,
+} from '../../src/core/training/catalog';
 import { addExerciseToWorkout, replaceExercise } from '../../src/core/training/workout';
 import { useAccount, useLiveQuery } from '../../src/state/AppProvider';
 import { Chips, ErrorText, Field, Screen } from '../../src/ui/components';
@@ -13,7 +17,13 @@ import { colors, radii, spacing, t } from '../../src/ui/theme';
  * для идущей тренировки (добавить или заменить, если передан replace).
  */
 export default function Exercises() {
-  const params = useLocalSearchParams<{ sessionId?: string; replace?: string; only?: string }>();
+  const params = useLocalSearchParams<{
+    sessionId?: string;
+    replace?: string;
+    similar?: string;
+    muscle?: string;
+    current?: string;
+  }>();
   const account = useAccount();
   const [query, setQuery] = useState('');
   const [muscle, setMuscle] = useState<string | null>(null);
@@ -31,10 +41,26 @@ export default function Exercises() {
         location: myPlace ? (profile?.trainingLocation ?? null) : null,
         favoritesOnly: favorites,
       });
-      const only = params.only ? new Set(params.only.split(',')) : null;
-      return { ref, list: only ? list.filter((e) => only.has(e.id)) : list };
+      // При замене сначала идут рекомендованные альтернативы, затем упражнения на ту же мышцу,
+      // затем всё остальное. Поиск работает по всему каталогу, а не только по альтернативам.
+      const similar = new Set(params.similar ? params.similar.split(',') : []);
+      const rank = (e: CachedExercise) =>
+        similar.has(e.id) ? 0 : params.muscle && e.primaryMuscleId === params.muscle ? 1 : 2;
+      const sorted = params.replace
+        ? list.filter((e) => e.id !== params.current).sort((a, b) => rank(a) - rank(b))
+        : list;
+      return { ref, list: sorted, similar };
     },
-    [query, muscle, myPlace, favorites, params.only],
+    [
+      query,
+      muscle,
+      myPlace,
+      favorites,
+      params.similar,
+      params.muscle,
+      params.replace,
+      params.current,
+    ],
   );
 
   const muscleName = new Map(data?.ref.muscleGroups.map((m) => [m.id, m.nameRu]) ?? []);
@@ -114,6 +140,9 @@ export default function Exercises() {
         >
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
             <Text style={[t.body, { flex: 1 }]}>{e.nameRu}</Text>
+            {data.similar.has(e.id) ? (
+              <Text style={[t.caption, { color: colors.info }]}>похожее </Text>
+            ) : null}
             {e.isFavorite ? <Text style={[t.caption, { color: colors.primary }]}>★</Text> : null}
           </View>
           <Text style={t.caption}>

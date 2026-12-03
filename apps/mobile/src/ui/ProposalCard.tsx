@@ -18,7 +18,22 @@ const TITLES: Record<Proposal['type'], string> = {
   food_entry: 'Запись в дневник питания',
   goal_update: 'Новая дневная норма',
   memory_entry: 'Запомнить',
+  planned_event: 'Календарь',
 };
+
+const EVENT_KINDS: Record<string, string> = {
+  workout: 'Тренировка',
+  meal: 'Питание',
+  measurement: 'Замеры',
+  sleep: 'Сон',
+  recovery: 'Восстановление',
+  custom: 'Событие',
+};
+const dateFmt = new Intl.DateTimeFormat('ru-RU', {
+  weekday: 'short',
+  day: 'numeric',
+  month: 'long',
+});
 
 const STATUS_TEXT: Record<string, string> = {
   accepted: 'Применено',
@@ -55,6 +70,30 @@ function Details({ p }: { p: Proposal }) {
         </Text>
         {g.waterMl !== null ? <Text style={t.bodySecondary}>Вода: {g.waterMl} мл</Text> : null}
         <Text style={t.bodySecondary}>{g.reason}</Text>
+      </View>
+    );
+  }
+  if (p.type === 'planned_event') {
+    const e = p.payload;
+    const action = e.remove ? 'Удалить' : e.eventId ? 'Изменить' : 'Добавить';
+    return (
+      <View style={{ gap: spacing.xxs }}>
+        <Text style={t.caption}>
+          {action} · {EVENT_KINDS[e.kind] ?? e.kind}
+        </Text>
+        <Text style={[t.bodyStrong, e.remove && { textDecorationLine: 'line-through' }]}>
+          {e.title}
+        </Text>
+        <Text style={t.bodySecondary}>
+          {dateFmt.format(new Date(`${e.localDate}T12:00:00`))}
+          {e.localTime ? `, ${e.localTime}` : ', весь день'}
+          {e.durationMin ? ` · ${e.durationMin} мин` : ''}
+          {e.remindBeforeMin !== null && !e.remove
+            ? ` · напомнить за ${e.remindBeforeMin} мин`
+            : ''}
+        </Text>
+        {e.notes ? <Text style={t.caption}>{e.notes}</Text> : null}
+        {e.reason ? <Text style={t.bodySecondary}>{e.reason}</Text> : null}
       </View>
     );
   }

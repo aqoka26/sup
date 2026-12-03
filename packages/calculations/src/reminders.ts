@@ -38,7 +38,12 @@ export interface ReminderSettings {
   weeklyReport: { weekday: IsoWeekday; time: string };
   /** За сколько минут напоминать о запланированном приёме пищи или тренировке со временем. */
   leadMinutes: number;
+  /** Время ежедневных напоминаний записать приём пищи (категория meals). */
+  mealTimes: Record<MealSlot, string>;
 }
+
+export const MEAL_SLOTS = ['breakfast', 'lunch', 'dinner'] as const;
+export type MealSlot = (typeof MEAL_SLOTS)[number];
 
 export const DEFAULT_REMINDER_SETTINGS: ReminderSettings = {
   enabled: {
@@ -59,6 +64,7 @@ export const DEFAULT_REMINDER_SETTINGS: ReminderSettings = {
   measurements: { weekday: 1, time: '08:30' },
   weeklyReport: { weekday: 7, time: '19:00' },
   leadMinutes: 15,
+  mealTimes: { breakfast: '09:00', lunch: '13:30', dinner: '19:30' },
 };
 
 export const WATER_INTERVALS_MIN = [60, 90, 120, 180, 240] as const;
@@ -85,6 +91,33 @@ export interface ReminderContext {
   /** Сегодня цель по воде уже выполнена. */
   waterGoalReachedToday: boolean;
   events: readonly ReminderEvent[];
+  /** Выпито сегодня и цель, мл — для текста напоминаний о воде на сегодня. */
+  waterTodayMl?: number | null;
+  waterGoalMl?: number | null;
+  /** Приёмы пищи, уже записанные сегодня: о них сегодня не напоминаем. */
+  mealsLoggedToday?: readonly MealSlot[];
+  /** Название следующей тренировки по программе, если известно. */
+  nextWorkoutName?: string | null;
+}
+
+const MEAL_TEXT: Record<MealSlot, { title: string; body: string }> = {
+  breakfast: { title: 'Завтрак', body: 'Запиши завтрак, пока помнишь, что ел' },
+  lunch: { title: 'Обед', body: 'Не забудь записать обед' },
+  dinner: { title: 'Ужин', body: 'Запиши ужин, чтобы день был полным' },
+};
+
+/** «1,2 л» или «400 мл». */
+function formatMl(ml: number): string {
+  return ml >= 1000
+    ? `${(Math.round(ml / 100) / 10).toString().replace('.', ',')} л`
+    : `${Math.round(ml / 50) * 50} мл`;
+}
+
+function waterBody(drunk: number | null | undefined, goal: number | null | undefined): string {
+  if (goal == null || goal <= 0) return 'Не забудь попить воды';
+  const left = goal - (drunk ?? 0);
+  if (left <= 0) return 'Цель по воде выполнена';
+  return `До цели ещё ${formatMl(left)} — стакан сейчас будет кстати`;
 }
 
 export interface PlannedNotification {
@@ -219,27 +252,31 @@ export function planReminders(
     const day = addDays(today, i);
     const wd = isoWeekday(day);
     if (ctx.workoutWeekdays.includes(wd) && !workoutEventDates.has(day) && !doneDates.has(day)) {
+      const name = ctx.nextWorkoutName?.trim();
       add(
         `workout:${day}`,
         'workout',
         day,
         settings.workout.time,
         'Сегодня тренировочный день',
-        'Открой план, когда будешь готов',
+        name ? `По программе: ${name}` : 'Открой план, когда будешь готов',
       );
     }
     if (!(i === 0 && ctx.waterGoalReachedToday)) {
       const step = Math.max(30, settings.water.intervalMinutes);
+      // Текст с остатком — только для сегодняшних напоминаний: план пересчитывается
+      // при каждом открытии приложения и после синхронизации.
+      const body =
+        i === 0 ? waterBody(ctx.waterTodayMl, ctx.waterGoalMl) : 'Не забудь попить воды';
       for (let m = toMinutes(settings.water.from); m <= toMinutes(settings.water.to); m += step) {
-        add(
-          `water:${day}:${fromMinutes(m)}`,
-          'water',
-          day,
-          fromMinutes(m),
-          'Вода',
-          'Не забудь попить воды',
-        );
+        add(`water:${day}:${fromMinutes(m)}`, 'water', day, fromMinutes(m), 'Вода', body);
       }
+    }
+    const logged = new Set(i === 0 ? (ctx.mealsLoggedToday ?? []) : []);
+    for (const slot of MEAL_SLOTS) {
+      if (logged.has(slot)) continue;
+      const text = MEAL_TEXT[slot];
+      add(`meal:${day}:${slot}`, 'meals', day, settings.mealTimes[slot], text.title, text.body);
     }
     if (wd === settings.measurements.weekday) {
       add(
@@ -332,6 +369,11 @@ export function normalizeReminderSettings(raw: unknown): ReminderSettings {
       time: time(rep.time, d.weeklyReport.time),
     },
     leadMinutes: Number.isInteger(lead) && lead >= 0 && lead <= 240 ? lead : d.leadMinutes,
+    mealTimes: {
+      breakfast: time(obj(r.mealTimes).breakfast, d.mealTimes.breakfast),
+      lunch: time(obj(r.mealTimes).lunch, d.mealTimes.lunch),
+      dinner: time(obj(r.mealTimes).dinner, d.mealTimes.dinner),
+    },
   };
 }
 

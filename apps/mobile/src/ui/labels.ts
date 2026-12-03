@@ -266,7 +266,11 @@ export const HEALTH_TYPE_LABELS = {
   steps: 'Шаги',
   sleep: 'Сон',
   resting_heart_rate: 'Пульс в покое',
+  heart_rate: 'Пульс с часов',
   weight: 'Вес',
+  body_fat: '% жира',
+  hydration: 'Вода',
+  nutrition: 'Питание',
 } as const;
 
 export const RECOVERY_SCORE_LABELS = {

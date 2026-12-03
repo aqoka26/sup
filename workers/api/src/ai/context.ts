@@ -31,6 +31,15 @@ export interface CoachContext {
   workout_history: { date: string; name: string; working_sets: number }[];
   recovery_data: { date: string; sleep_minutes: number | null; readiness: number | null }[];
   personal_memory: { category: string; content: string }[];
+  /** События календаря на сегодня и 7 дней вперёд. Остальное — инструментом get_calendar. */
+  upcoming_events: {
+    id: string;
+    date: string;
+    time: string | null;
+    kind: string;
+    title: string;
+    done: boolean;
+  }[];
 }
 
 interface Macros {
@@ -89,7 +98,7 @@ export async function buildCoachContext(
   const tz = p?.timezone || 'UTC';
   const today = toLocalDate(now, tz);
 
-  const [goal, eaten, weight, workouts, recovery, memory] = await Promise.all([
+  const [goal, eaten, weight, workouts, recovery, memory, events] = await Promise.all([
     db
       .prepare(
         `SELECT goal_type, calories, protein_g, fat_g, carbs_g FROM user_goals
@@ -161,6 +170,21 @@ export async function buildCoachContext(
           .bind(userId)
           .all<{ category: string; content: string }>()
       : Promise.resolve({ results: [] as { category: string; content: string }[] }),
+    db
+      .prepare(
+        `SELECT id, local_date AS date, local_time AS time, kind, title, completed_at FROM planned_events
+         WHERE user_id = ? AND deleted_at IS NULL AND local_date BETWEEN ? AND ?
+         ORDER BY local_date, coalesce(local_time, '') LIMIT 40`,
+      )
+      .bind(userId, today, addDays(today, 7))
+      .all<{
+        id: string;
+        date: string;
+        time: string | null;
+        kind: string;
+        title: string;
+        completed_at: string | null;
+      }>(),
   ]);
 
   const kg = weight
@@ -224,5 +248,13 @@ export async function buildCoachContext(
     workout_history: workouts.results,
     recovery_data: recovery.results,
     personal_memory: memory.results,
+    upcoming_events: events.results.map((e) => ({
+      id: e.id,
+      date: e.date,
+      time: e.time,
+      kind: e.kind,
+      title: e.title,
+      done: e.completed_at !== null,
+    })),
   };
 }

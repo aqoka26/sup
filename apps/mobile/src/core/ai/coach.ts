@@ -1,4 +1,5 @@
-import type { FoodEntryData, GoalData } from '@volt/validation';
+import type { AiPlannedEventProposal, FoodEntryData, GoalData } from '@volt/validation';
+import { addEvent, deleteEvent, getEvent, updateEvent } from '../engagement/planner';
 import { ApiRequestError, NetworkError, type ApiClient } from '../api/client';
 import type { ActionContext } from '../data/actions';
 import { SseParser } from './sse';
@@ -55,6 +56,7 @@ export type Proposal = { id: string; status?: ProposalStatus } & (
   | { type: 'food_entry'; payload: FoodEntryProposal }
   | { type: 'goal_update'; payload: GoalUpdateProposal }
   | { type: 'memory_entry'; payload: MemoryProposal }
+  | { type: 'planned_event'; payload: AiPlannedEventProposal }
 );
 
 export interface ChatMessage {
@@ -94,6 +96,8 @@ export const TOOL_LABELS: Record<string, string> = {
   search_recipes: 'Ищу рецепты',
   calculate_macros: 'Считаю КБЖУ',
   calculate_training_volume: 'Считаю объём нагрузки',
+  get_calendar: 'Смотрю календарь',
+  propose_calendar_event: 'Готовлю событие в календаре',
   propose_food_entry: 'Готовлю запись питания',
   propose_goal_update: 'Готовлю новую норму',
   propose_memory_entry: 'Готовлю запись в память',
@@ -240,6 +244,7 @@ export async function acceptProposal(
   if (p.type === 'memory_entry') {
     return (await coach.decide(p.id, 'accepted')).resultRef;
   }
+  if (p.type === 'planned_event') return applyPlannedEvent(coach, ctx, p.id, p.payload);
   if (p.type === 'food_entry') {
     const entry = foodEntryFromProposal(p.payload, ctx.now());
     const id = ctx.newId();
@@ -274,6 +279,35 @@ export async function acceptProposal(
     await w.save('user_goals', id, goal);
   });
   return id;
+}
+
+async function applyPlannedEvent(
+  coach: Pick<CoachApi, 'decide'>,
+  ctx: ActionContext,
+  proposalId: string,
+  e: AiPlannedEventProposal,
+): Promise<string> {
+  const fields = {
+    kind: e.kind,
+    title: e.title,
+    localDate: e.localDate,
+    localTime: e.localTime,
+    durationMin: e.durationMin,
+    remindBeforeMin: e.remindBeforeMin,
+    notes: e.notes,
+  };
+  if (e.eventId) {
+    // Событие могло ещё не прийти синхронизацией или уже быть удалено на устройстве.
+    if (!(await getEvent(ctx.store.db, e.eventId)))
+      throw new ProposalError('Событие не найдено в календаре на этом устройстве');
+    await coach.decide(proposalId, 'accepted', e.eventId);
+    if (e.remove) await deleteEvent(ctx, e.eventId);
+    else await updateEvent(ctx, e.eventId, fields);
+    return e.eventId;
+  }
+  const [id] = await addEvent(ctx, { ...fields, programDayId: null });
+  await coach.decide(proposalId, 'accepted', id);
+  return id!;
 }
 
 export function foodEntryFromProposal(p: FoodEntryProposal, at: Date): FoodEntryData {

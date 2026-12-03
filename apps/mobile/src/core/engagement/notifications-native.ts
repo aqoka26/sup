@@ -103,3 +103,42 @@ export async function expoPushToken(): Promise<string | null> {
     return null;
   }
 }
+
+/** Постоянное уведомление идущей тренировки: обновляется после каждого подхода и отдыха. */
+export const WORKOUT_LIVE_ID = 'workout-live';
+const WORKOUT_LIVE_CHANNEL = 'workout_live';
+let liveChannelReady = false;
+
+export async function showWorkoutLive(
+  title: string,
+  body: string,
+  workoutId: string,
+): Promise<void> {
+  if ((await notificationPermission()) !== 'granted') return;
+  await configureNotifications();
+  if (Platform.OS === 'android' && !liveChannelReady) {
+    // Низкая важность: обновления без звука и всплывающих баннеров.
+    await Notifications.setNotificationChannelAsync(WORKOUT_LIVE_CHANNEL, {
+      name: 'Идущая тренировка',
+      importance: Notifications.AndroidImportance.LOW,
+      lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+      showBadge: false,
+    });
+    liveChannelReady = true;
+  }
+  await Notifications.scheduleNotificationAsync({
+    identifier: WORKOUT_LIVE_ID,
+    content: {
+      title,
+      body,
+      sticky: true,
+      autoDismiss: false,
+      data: { url: `/workout/${workoutId}` },
+    },
+    trigger: Platform.OS === 'android' ? { channelId: WORKOUT_LIVE_CHANNEL } : null,
+  });
+}
+
+export async function hideWorkoutLive(): Promise<void> {
+  await Notifications.dismissNotificationAsync(WORKOUT_LIVE_ID).catch(() => undefined);
+}

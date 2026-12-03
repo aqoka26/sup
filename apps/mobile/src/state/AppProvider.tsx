@@ -36,7 +36,7 @@ import { syncPhotos } from '../core/progress/photos';
 import { updateWidgets } from '../widget/update';
 import { refreshCatalog } from '../core/training/catalog';
 import { refreshUserPrograms } from '../core/ai/plans';
-import { API_URL, deviceTimeZone } from '../platform/config';
+import { API_MIRRORS, API_URL, deviceTimeZone } from '../platform/config';
 import { databaseNameFor, deleteExpoDatabase, openExpoDatabase } from '../platform/expo-db';
 import { secureStore } from '../platform/secure-store';
 
@@ -85,6 +85,7 @@ const SYNC_INTERVAL_MS = 5 * 60_000;
 
 const api = new ApiClient({
   baseUrl: API_URL,
+  mirrors: API_MIRRORS,
   // Потоковые ответы ИИ-тренера: expo/fetch отдаёт тело по частям (ReadableStream).
   streamFetch: expoFetch as unknown as typeof fetch,
 });

@@ -206,3 +206,51 @@ export async function lookupOpenFoodFacts(
   const product = parseOffProduct(b.product);
   return product ? { kind: 'found', product } : { kind: 'not_found' };
 }
+
+/**
+ * Поиск товаров в Open Food Facts по названию (cgi/search.pl). У OFF лимит поиска —
+ * 10 запросов в минуту с IP, поэтому вызывающий код кэширует ответы и ограничивает частоту.
+ * Возвращает только товары со штрихкодом и известной калорийностью.
+ */
+export async function searchOpenFoodFacts(
+  query: string,
+  config: OffConfig,
+  pageSize = 24,
+  fetcher: typeof fetch = fetch,
+): Promise<{ kind: 'ok'; products: OffProduct[] } | { kind: 'unavailable'; reason: string }> {
+  const params = new URLSearchParams({
+    search_terms: query,
+    search_simple: '1',
+    action: 'process',
+    json: '1',
+    page_size: String(pageSize),
+    sort_by: 'unique_scans_n',
+    fields: OFF_FIELDS,
+    lc: 'ru',
+  });
+  let res: Response;
+  try {
+    res = await fetcher(`${config.baseUrl.replace(/\/$/, '')}/cgi/search.pl?${params}`, {
+      headers: { 'User-Agent': config.userAgent, Accept: 'application/json' },
+      signal: AbortSignal.timeout(config.timeoutMs),
+    });
+  } catch (err) {
+    const name = err instanceof Error ? err.name : '';
+    return { kind: 'unavailable', reason: name === 'TimeoutError' ? 'timeout' : 'network' };
+  }
+  if (res.status === 429) return { kind: 'unavailable', reason: 'rate_limited' };
+  if (!res.ok) return { kind: 'unavailable', reason: 'bad_response' };
+  let body: unknown;
+  try {
+    body = await res.json();
+  } catch {
+    return { kind: 'unavailable', reason: 'bad_response' };
+  }
+  const list = (body as { products?: unknown }).products;
+  const products = (Array.isArray(list) ? list : [])
+    .map((p) => parseOffProduct(p))
+    .filter(
+      (p): p is OffProduct => p !== null && p.per100.calories !== null && /^\d{8,14}$/.test(p.code),
+    );
+  return { kind: 'ok', products };
+}

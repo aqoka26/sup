@@ -203,12 +203,37 @@ describe('barcode lookup', () => {
     expect(timeout.json.error.details).toEqual({ reason: 'timeout' });
   });
 
-  it('a catalog product is found by search without calling Open Food Facts', async () => {
+  it('search puts catalog products first and fills the base from Open Food Facts once', async () => {
     const u = await guest();
-    const spy = vi.spyOn(globalThis, 'fetch');
+    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      expect(url).toContain('/cgi/search.pl?');
+      return Response.json({
+        products: [
+          {
+            code: '4607001771234',
+            product_name: 'Гречка ядрица Мистраль',
+            brands: 'Мистраль',
+            nutriments: {
+              'energy-kcal_100g': 313,
+              proteins_100g: 12.6,
+              fat_100g: 3.3,
+              carbohydrates_100g: 57.1,
+            },
+          },
+          { code: '123', product_name: 'Без калорий', nutriments: {} },
+        ],
+      });
+    });
     const r = await call('/products/search?q=гречка', { token: u.accessToken });
     expect(r.json.products[0].source).toBe('catalog');
-    expect(spy).not.toHaveBeenCalled();
+    const off = r.json.products.find((p: { source: string }) => p.source === 'open_food_facts');
+    expect(off).toMatchObject({ name: 'Гречка ядрица Мистраль', brand: 'Мистраль' });
+    expect(spy).toHaveBeenCalledTimes(1);
+    // Повторный запрос берёт сохранённые товары и не обращается к OFF.
+    const again = await call('/products/search?q=гречка', { token: u.accessToken });
+    expect(again.json.products.length).toBe(r.json.products.length);
+    expect(spy).toHaveBeenCalledTimes(1);
   });
 });
 

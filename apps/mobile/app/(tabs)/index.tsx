@@ -12,11 +12,14 @@ import {
   listWaterForDay,
 } from '../../src/core/data/queries';
 import { listEvents } from '../../src/core/engagement/planner';
+import { getEnabledHealthTypes } from '../../src/core/progress/health-connect';
+import { getRecovery } from '../../src/core/progress/recovery';
 import { useAccount, useLiveQuery } from '../../src/state/AppProvider';
 import { Button, Card, ErrorText, ProgressBar, Row, Screen } from '../../src/ui/components';
 import { formatToday, GOAL_LABELS, greeting } from '../../src/ui/labels';
 import { CalorieRing, MacroBars } from '../../src/ui/MacroBars';
 import { ActiveWorkoutBanner } from '../../src/ui/ActiveWorkoutBanner';
+import { QuickTiles, StatTile } from '../../src/ui/tiles';
 import { SyncIndicator } from '../../src/ui/SyncIndicator';
 import { colors, spacing, t } from '../../src/ui/theme';
 
@@ -28,7 +31,7 @@ export default function Home() {
 
   const data = useLiveQuery(
     async (db) => {
-      const [profile, goal, water, nutrition, measurements, events, lastAchievement] =
+      const [profile, goal, water, nutrition, measurements, events, lastAchievement, recovery, hc] =
         await Promise.all([
           getProfile(db),
           getActiveGoal(db),
@@ -39,9 +42,21 @@ export default function Home() {
           db.first<{ achievement_id: string }>(
             'SELECT achievement_id FROM achievement_log ORDER BY unlocked_at DESC LIMIT 1',
           ),
+          getRecovery(db, today),
+          getEnabledHealthTypes(db),
         ]);
       const achievement = ACHIEVEMENTS.find((a) => a.id === lastAchievement?.achievement_id);
-      return { profile, goal, water, nutrition, measurements, events, achievement };
+      return {
+        profile,
+        goal,
+        water,
+        nutrition,
+        measurements,
+        events,
+        achievement,
+        recovery,
+        hcEnabled: hc.length > 0,
+      };
     },
     [today],
   );
@@ -78,6 +93,38 @@ export default function Home() {
       </View>
       <ErrorText>{error ?? data.error}</ErrorText>
       <ActiveWorkoutBanner />
+      <QuickTiles
+        items={[
+          { icon: 'restaurant-outline', label: 'Еда', onPress: () => router.push('/food/add') },
+          {
+            icon: 'barbell-outline',
+            label: 'Тренировка',
+            onPress: () => router.push('/(tabs)/workouts'),
+          },
+          { icon: 'scale-outline', label: 'Вес', onPress: () => router.push('/log-weight') },
+          {
+            icon: 'bed-outline',
+            label: 'Сон и самочувствие',
+            onPress: () => router.push('/recovery'),
+          },
+          {
+            icon: 'body-outline',
+            label: 'Замеры',
+            onPress: () => router.push('/progress/measure'),
+          },
+          { icon: 'calendar-outline', label: 'Календарь', onPress: () => router.push('/planner') },
+          {
+            icon: 'trophy-outline',
+            label: 'Достижения',
+            onPress: () => router.push('/achievements'),
+          },
+          {
+            icon: 'notifications-outline',
+            label: 'Напоминания',
+            onPress: () => router.push('/settings/notifications'),
+          },
+        ]}
+      />
 
       {d?.goal ? (
         <Card title="Калории">
@@ -85,6 +132,45 @@ export default function Home() {
           <MacroBars eaten={d.nutrition} goal={d.goal} />
         </Card>
       ) : null}
+
+      <Card
+        title="Активность"
+        right={
+          <Button
+            compact
+            kind="ghost"
+            label={d?.hcEnabled ? 'Подробнее' : 'Подключить'}
+            onPress={() => router.push(d?.hcEnabled ? '/recovery' : '/progress/health')}
+          />
+        }
+      >
+        <Row style={{ gap: spacing.xs }}>
+          <StatTile
+            icon="footsteps-outline"
+            label="Шаги"
+            value={d?.recovery?.steps != null ? d.recovery.steps.toLocaleString('ru-RU') : '—'}
+          />
+          <StatTile
+            icon="moon-outline"
+            label="Сон"
+            value={
+              d?.recovery?.sleepMinutes != null
+                ? `${Math.floor(d.recovery.sleepMinutes / 60)} ч ${d.recovery.sleepMinutes % 60} м`
+                : '—'
+            }
+          />
+          <StatTile
+            icon="heart-outline"
+            label="Пульс покоя"
+            value={d?.recovery?.restingHeartRate != null ? `${d.recovery.restingHeartRate}` : '—'}
+          />
+        </Row>
+        {!d?.hcEnabled ? (
+          <Text style={t.caption}>
+            Подключи Health Connect, и шаги, сон и пульс будут подтягиваться сами.
+          </Text>
+        ) : null}
+      </Card>
 
       <Card
         title="Вода"
@@ -177,61 +263,6 @@ export default function Home() {
         {d?.achievement ? (
           <Text style={t.caption}>Последнее достижение: {d.achievement.title}</Text>
         ) : null}
-        <Row style={{ flexWrap: 'wrap', gap: spacing.sm }}>
-          <Button
-            compact
-            kind="ghost"
-            label="Достижения"
-            onPress={() => router.push('/achievements')}
-          />
-          <Button
-            compact
-            kind="ghost"
-            label="Напоминания"
-            onPress={() => router.push('/settings/notifications')}
-          />
-        </Row>
-      </Card>
-
-      <Card title="Быстрые действия">
-        <Row style={{ flexWrap: 'wrap' }}>
-          <Button
-            compact
-            kind="secondary"
-            label="Записать вес"
-            onPress={() => router.push('/log-weight')}
-          />
-          <Button
-            compact
-            kind="secondary"
-            label="Добавить воду"
-            onPress={() => router.push('/water')}
-          />
-          <Button
-            compact
-            kind="secondary"
-            label="Питание"
-            onPress={() => router.push('/(tabs)/nutrition')}
-          />
-          <Button
-            compact
-            kind="secondary"
-            label="Тренировки"
-            onPress={() => router.push('/(tabs)/workouts')}
-          />
-          <Button
-            compact
-            kind="secondary"
-            label="Самочувствие и сон"
-            onPress={() => router.push('/recovery')}
-          />
-          <Button
-            compact
-            kind="secondary"
-            label="Замеры"
-            onPress={() => router.push('/progress/measure')}
-          />
-        </Row>
       </Card>
     </Screen>
   );

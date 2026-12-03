@@ -115,6 +115,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   experiments: { typedRoutes: true },
   extra: {
     apiUrl: process.env.EXPO_PUBLIC_API_URL ?? DEFAULT_API_URL,
+    apiMirrors: (process.env.EXPO_PUBLIC_API_MIRRORS ?? '')
+      .split(',')
+      .map((u) => u.trim())
+      .filter((u) => u.startsWith('https://')),
     siteUrl: process.env.EXPO_PUBLIC_SITE_URL ?? DEFAULT_SITE_URL,
   },
 });

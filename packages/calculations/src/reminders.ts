@@ -266,8 +266,7 @@ export function planReminders(
       const step = Math.max(30, settings.water.intervalMinutes);
       // Текст с остатком — только для сегодняшних напоминаний: план пересчитывается
       // при каждом открытии приложения и после синхронизации.
-      const body =
-        i === 0 ? waterBody(ctx.waterTodayMl, ctx.waterGoalMl) : 'Не забудь попить воды';
+      const body = i === 0 ? waterBody(ctx.waterTodayMl, ctx.waterGoalMl) : 'Не забудь попить воды';
       for (let m = toMinutes(settings.water.from); m <= toMinutes(settings.water.to); m += step) {
         add(`water:${day}:${fromMinutes(m)}`, 'water', day, fromMinutes(m), 'Вода', body);
       }

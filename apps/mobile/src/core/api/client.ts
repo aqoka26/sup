@@ -60,17 +60,27 @@ export interface ApiClientOptions {
    */
   streamFetch?: typeof fetch;
   timeoutMs?: number;
+  /**
+   * Запасные адреса того же API (зеркало-ретранслятор). Если основной адрес недоступен по сети
+   * (например, провайдер замедляет Cloudflare), клиент переключается на следующий и запоминает его.
+   */
+  mirrors?: readonly string[];
 }
 
+/** Адрес, который сработал последним, — общий для всех клиентов процесса. */
+let preferredBase: string | null = null;
+
 export class ApiClient {
-  private readonly baseUrl: string;
+  private readonly bases: string[];
   private readonly fetchImpl: typeof fetch;
   private readonly streamFetchImpl: typeof fetch;
   private readonly timeoutMs: number;
   private tokens: AccessTokenSource | null = null;
 
   constructor(opts: ApiClientOptions) {
-    this.baseUrl = opts.baseUrl.replace(/\/+$/, '');
+    this.bases = [opts.baseUrl, ...(opts.mirrors ?? [])]
+      .map((b) => b.replace(/\/+$/, ''))
+      .filter((b, i, all) => b && all.indexOf(b) === i);
     this.fetchImpl = opts.fetch ?? ((input, init) => fetch(input, init));
     this.streamFetchImpl = opts.streamFetch ?? this.fetchImpl;
     this.timeoutMs = opts.timeoutMs ?? 20_000;
@@ -167,27 +177,54 @@ export class ApiClient {
     else if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
     if (token) headers.Authorization = `Bearer ${token}`;
 
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? this.timeoutMs);
-    const onAbort = () => controller.abort();
-    opts.signal?.addEventListener('abort', onAbort);
-    try {
-      return await fetchImpl(`${this.baseUrl}${path}${query}`, {
-        method,
-        headers,
-        body: opts.rawBody
-          ? opts.rawBody.bytes
-          : opts.body === undefined
-            ? undefined
-            : JSON.stringify(opts.body),
-        signal: controller.signal,
-      });
-    } catch (err) {
-      throw new NetworkError(err instanceof Error ? err.message : 'NETWORK_ERROR');
-    } finally {
-      clearTimeout(timer);
-      opts.signal?.removeEventListener('abort', onAbort);
+    const body = opts.rawBody
+      ? opts.rawBody.bytes
+      : opts.body === undefined
+        ? undefined
+        : JSON.stringify(opts.body);
+    const order = this.baseOrder();
+    let lastError: unknown = null;
+    for (const [i, base] of order.entries()) {
+      // У каждой попытки свой таймаут: зависший адрес не съедает время запасного.
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? this.timeoutMs);
+      const onAbort = () => controller.abort();
+      opts.signal?.addEventListener('abort', onAbort);
+      try {
+        const res = await fetchImpl(`${base}${path}${query}`, {
+          method,
+          headers,
+          body,
+          signal: controller.signal,
+        });
+        if (this.bases.length > 1) preferredBase = base;
+        return res;
+      } catch (err) {
+        lastError = err;
+        if (opts.signal?.aborted) break;
+        // Запись могла дойти до сервера: на зеркале повторяем только чтение, а для записи
+        // переключаем адрес на следующие запросы (outbox синхронизации повторит её сам).
+        if (method !== 'GET' && method !== 'HEAD') {
+          if (order[i + 1]) preferredBase = order[i + 1]!;
+          break;
+        }
+      } finally {
+        clearTimeout(timer);
+        opts.signal?.removeEventListener('abort', onAbort);
+      }
     }
+    throw new NetworkError(lastError instanceof Error ? lastError.message : 'NETWORK_ERROR');
+  }
+
+  /** Сначала адрес, который сработал последним, затем остальные по порядку. */
+  private baseOrder(): string[] {
+    if (!preferredBase || !this.bases.includes(preferredBase)) return this.bases;
+    return [preferredBase, ...this.bases.filter((b) => b !== preferredBase)];
+  }
+
+  /** Адрес API, через который сейчас идут запросы. */
+  get activeBaseUrl(): string {
+    return this.baseOrder()[0]!;
   }
 
   private async parse<T>(res: Response): Promise<T> {

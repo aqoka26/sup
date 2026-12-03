@@ -13,7 +13,11 @@ import {
   touchProductFetchedAt,
   upsertOffProduct,
 } from '../repositories/products';
-import { lookupOpenFoodFacts, type OffConfig } from '../services/open-food-facts';
+import {
+  lookupOpenFoodFacts,
+  searchOpenFoodFacts,
+  type OffConfig,
+} from '../services/open-food-facts';
 import { parseQuery } from '../validation/validate';
 
 /** Через сколько дней запись из Open Food Facts считается устаревшей и перезапрашивается. */
@@ -22,6 +26,12 @@ const OFF_REFRESH_DAYS = 30;
 const NOT_FOUND_TTL_SEC = 24 * 3600;
 /** Общий лимит обращений Worker к OFF (у OFF — 100 запросов товара в минуту). */
 const OFF_GLOBAL_PER_MIN = 80;
+/** Поиск по названию: у OFF лимит 10 запросов в минуту с IP. */
+const OFF_SEARCH_PER_MIN = 8;
+/** Ниже этого числа локальных совпадений поиск дополняется Open Food Facts. */
+const OFF_SEARCH_MIN_LOCAL = 5;
+/** Повторный поиск того же запроса в OFF — не раньше чем через неделю. */
+const OFF_SEARCH_TTL_SEC = 7 * 24 * 3600;
 
 export function offConfig(env: Env): OffConfig {
   return {
@@ -97,8 +107,30 @@ export const productRoutes = new Hono<AppEnv>()
     if (result.reason === 'rate_limited') c.header('Retry-After', '60');
     throw new ApiError('UPSTREAM_UNAVAILABLE', undefined, { reason: result.reason });
   })
+  /**
+   * Поиск по названию в облачном каталоге. Если там мало совпадений, сервер ищет в Open Food
+   * Facts и сохраняет найденные товары (со штрихкодом и калорийностью) в каталог — база растёт
+   * с каждым поиском, а повторный запрос уже не ходит во внешний API.
+   */
   .get('/search', rateLimit('product-search', 120, 60, byUser), async (c) => {
     const { q, limit } = parseQuery(c, searchQuery);
+    const local = await searchProducts(c.env.DB, q, limit);
+    const term = q.trim().toLowerCase();
+    if (local.length >= OFF_SEARCH_MIN_LOCAL || term.length < 3) return c.json({ products: local });
+    const cacheKey = `off:search:${term.slice(0, 100)}`;
+    if (await c.env.CACHE.get(cacheKey)) return c.json({ products: local });
+    const global = await consumeRateLimit(c.env.DB, 'off:search', OFF_SEARCH_PER_MIN, 60);
+    if (!global.allowed) return c.json({ products: local });
+    const found = await searchOpenFoodFacts(term, offConfig(c.env));
+    if (found.kind !== 'ok') return c.json({ products: local });
+    const nowIso = new Date().toISOString();
+    for (const p of found.products) {
+      const barcode = normalizeBarcode(p.code);
+      if (barcode) await upsertOffProduct(c.env.DB, barcode.gtin14, p, nowIso);
+    }
+    await c.env.CACHE.put(cacheKey, String(found.products.length), {
+      expirationTtl: OFF_SEARCH_TTL_SEC,
+    });
     return c.json({ products: await searchProducts(c.env.DB, q, limit) });
   })
   .get('/:id', async (c) => {

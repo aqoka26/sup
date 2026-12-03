@@ -1,0 +1,20 @@
+# Спецификация Yandex API Gateway: все пути и методы → функция-ретранслятор.
+# Замените <FUNCTION_ID> и <SERVICE_ACCOUNT_ID> (сервисный аккаунт с ролью functions.functionInvoker).
+openapi: 3.0.0
+info:
+  title: volt-relay
+  version: 1.0.0
+paths:
+  /{proxy+}:
+    x-yc-apigateway-any-method:
+      parameters:
+        - name: proxy
+          in: path
+          required: false
+          schema:
+            type: string
+      x-yc-apigateway-integration:
+        type: cloud_functions
+        function_id: <FUNCTION_ID>
+        service_account_id: <SERVICE_ACCOUNT_ID>
+        payload_format_version: '1.0'

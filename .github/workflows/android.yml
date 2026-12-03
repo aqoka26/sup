@@ -36,6 +36,7 @@ jobs:
       ANDROID_VERSION_CODE: ${{ github.run_number }}
       EXPO_PUBLIC_API_URL: https://volt-fit-api.aqoka26.workers.dev/api/v1
       EXPO_PUBLIC_SITE_URL: https://volt-fit-site.aqoka26.workers.dev
+      EXPO_PUBLIC_API_MIRRORS: ${{ vars.API_MIRRORS }}
       NODE_ENV: production
     steps:
       - uses: actions/checkout@v4

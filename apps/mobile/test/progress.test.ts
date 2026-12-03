@@ -13,7 +13,10 @@ import {
   toCsv,
 } from '../src/core/progress/export-import';
 import {
+  autoSyncDays,
+  estimateRestingHeartRate,
   importHealthData,
+  mealTypeFor,
   mergedSleepMinutes,
   type HealthReader,
 } from '../src/core/progress/health-connect';
@@ -291,6 +294,104 @@ describe('Health Connect', () => {
     expect((await getRecovery(db, '2026-11-27'))!.steps).toBe(10200);
     const ms = await listMeasurementsSince(db, null);
     expect(ms.filter((m) => m.source === 'health_connect')).toHaveLength(1);
+  });
+
+  it('импортирует воду, еду и % жира без дублей; сбой одного типа не мешает остальным', async () => {
+    const { db, ctx } = await setup();
+    const full = reader({
+      sleepSessions: async () => {
+        throw new Error('java.lang.SecurityException: Caller does not have permission');
+      },
+      hydration: async () => [
+        { id: 'hy1', time: '2026-11-27T06:00:00.000Z', ml: 250, origin: 'com.water' },
+      ],
+      nutrition: async () => [
+        {
+          id: 'n1',
+          time: '2026-11-27T09:30:00.000Z',
+          name: 'Гречка с курицей',
+          mealType: 0,
+          kcal: 420.4,
+          proteinG: 35.26,
+          fatG: 9,
+          carbsG: 48,
+          fiberG: null,
+          sugarG: null,
+          saturatedFatG: null,
+          sodiumG: 0.4,
+          origin: 'com.myfitnesspal',
+        },
+        {
+          id: 'n2',
+          time: '2026-11-27T10:00:00.000Z',
+          name: 'Пустая запись',
+          mealType: 4,
+          kcal: null,
+          proteinG: null,
+          fatG: null,
+          carbsG: null,
+          fiberG: null,
+          sugarG: null,
+          saturatedFatG: null,
+          sodiumG: null,
+          origin: null,
+        },
+      ],
+      bodyFat: async () => [
+        { id: 'bf1', time: '2026-11-27T05:10:00.000Z', percent: 18.25, origin: 'com.withings' },
+      ],
+    });
+    const types = ['steps', 'sleep', 'hydration', 'nutrition', 'body_fat'] as const;
+    const r = await importHealthData(ctx, full, types, 1, PROFILE_ID);
+    expect(r).toMatchObject({ stepsDays: 1, waterEntries: 1, meals: 1, bodyFat: 1 });
+    expect(r.errors).toEqual([{ type: 'sleep', message: 'нет разрешения' }]);
+    const food = await db.all<{
+      name: string;
+      meal_type_id: string;
+      calories: number;
+      salt_g: number;
+    }>('SELECT name, meal_type_id, calories, salt_g FROM food_entries WHERE deleted_at IS NULL');
+    // 09:30 UTC = 12:30 по Москве → обед.
+    expect(food).toEqual([
+      { name: 'Гречка с курицей', meal_type_id: 'meal-lunch', calories: 420, salt_g: 1 },
+    ]);
+    const water = await db.all<{ amount_ml: number }>('SELECT amount_ml FROM water_entries');
+    expect(water).toEqual([{ amount_ml: 250 }]);
+
+    const again = await importHealthData(ctx, full, types, 1, PROFILE_ID);
+    expect(again).toMatchObject({ waterEntries: 0, meals: 0, bodyFat: 0 });
+  });
+
+  it('оценивает пульс покоя по отсчётам часов, если нет RestingHeartRate', async () => {
+    expect(estimateRestingHeartRate([{ bpm: 60 }])).toBeNull();
+    const samples = Array.from({ length: 100 }, (_, i) => ({ bpm: 50 + i }));
+    expect(estimateRestingHeartRate(samples)).toBe(60);
+    const { db, ctx } = await setup();
+    await importHealthData(
+      ctx,
+      reader({
+        restingHeartRate: async () => [],
+        heartRateSamples: async () =>
+          samples.map((x, i) => ({ time: `2026-11-27T0${i % 9}:00:00.000Z`, ...x })),
+      }),
+      ['heart_rate'],
+      1,
+      null,
+    );
+    const day = (await getRecovery(db, '2026-11-27'))!;
+    expect(day.restingHeartRate).toBe(60);
+    expect(day.dataSources).toContain('health_connect:heart_rate_estimate');
+  });
+
+  it('приём пищи и глубина автосинхронизации', () => {
+    expect(mealTypeFor(1, 20)).toBe('meal-breakfast');
+    expect(mealTypeFor(0, 8)).toBe('meal-breakfast');
+    expect(mealTypeFor(0, 23)).toBe('meal-snack');
+    const now = new Date('2026-11-27T12:00:00Z');
+    expect(autoSyncDays(null, now)).toBe(30);
+    expect(autoSyncDays('2026-11-27T11:00:00Z', now)).toBe(2);
+    expect(autoSyncDays('2026-11-20T12:00:00Z', now)).toBe(8);
+    expect(autoSyncDays('2026-01-01T00:00:00Z', now)).toBe(30);
   });
 
   it('читает только выбранные типы', async () => {

@@ -3,6 +3,8 @@ import {
   aiFoodEntryProposalSchema,
   aiGoalUpdateProposalSchema,
   aiMemoryEntrySchema,
+  aiPlannedEventProposalSchema,
+  PLANNED_EVENT_KINDS,
   type AiProposalType,
 } from '@volt/validation';
 import { searchProducts } from '../repositories/products';
@@ -114,6 +116,17 @@ export const READ_TOOLS: FunctionDeclaration[] = [
     ),
   },
   {
+    name: 'get_calendar',
+    description:
+      'События календаря пользователя (тренировки, приёмы пищи, замеры, сон, восстановление, свои) за период, а также дни с завершёнными тренировками.',
+    parameters: obj({
+      from: S('Начало периода ГГГГ-ММ-ДД; по умолчанию сегодня'),
+      to: S(
+        'Конец периода ГГГГ-ММ-ДД включительно; не дальше 62 дней от начала (по умолчанию +7 дней)',
+      ),
+    }),
+  },
+  {
     name: 'calculate_training_volume',
     description:
       'Взвешенные рабочие подходы по мышечным группам за период (детерминированный расчёт).',
@@ -164,6 +177,26 @@ export const PROPOSAL_TOOLS: FunctionDeclaration[] = [
         reason: S('Короткое обоснование на русском'),
       },
       ['calories', 'protein_g', 'fat_g', 'carbs_g', 'reason'],
+    ),
+  },
+  {
+    name: 'propose_calendar_event',
+    description:
+      'Предложить событие в календаре: создать новое, перенести или изменить существующее (event_id из get_calendar) или удалить (remove=true). Не сохраняет: пользователь подтвердит. Для нескольких событий вызывай несколько раз.',
+    parameters: obj(
+      {
+        event_id: S('id существующего события для изменения или удаления; пусто — новое событие'),
+        remove: { type: 'BOOLEAN', description: 'true — удалить событие event_id' },
+        kind: S('Тип события', { enum: [...PLANNED_EVENT_KINDS] }),
+        title: S('Название, до 120 символов'),
+        date: S('ГГГГ-ММ-ДД'),
+        time: S('ЧЧ:ММ по местному времени; пусто — на весь день'),
+        duration_min: I('Длительность в минутах (необязательно)'),
+        remind_before_min: I('За сколько минут напомнить (необязательно, 0–1440)'),
+        notes: S('Заметка (необязательно)'),
+        reason: S('Коротко, зачем это событие или изменение'),
+      },
+      ['kind', 'title', 'date'],
     ),
   },
   {
@@ -452,6 +485,72 @@ export async function runTool(
       });
       if (!parsed.success) return invalid(parsed.error.issues);
       return propose(ctx, 'goal_update', parsed.data);
+    }
+    case 'get_calendar': {
+      const from = DATE_RE.test(str(args.from)) ? str(args.from) : ctx.today;
+      let to = DATE_RE.test(str(args.to)) ? str(args.to) : addDays(from, 7);
+      if (to < from) to = from;
+      if (to > addDays(from, 62)) to = addDays(from, 62);
+      const [events, workouts] = await Promise.all([
+        db
+          .prepare(
+            `SELECT id, kind, title, local_date AS date, local_time AS time, duration_min,
+                    remind_before_min, notes, completed_at IS NOT NULL AS done
+             FROM planned_events WHERE user_id = ? AND deleted_at IS NULL AND local_date BETWEEN ? AND ?
+             ORDER BY local_date, coalesce(local_time, '') LIMIT 200`,
+          )
+          .bind(userId, from, to)
+          .all(),
+        db
+          .prepare(
+            `SELECT local_date AS date, name FROM workout_sessions
+             WHERE user_id = ? AND deleted_at IS NULL AND status = 'completed' AND local_date BETWEEN ? AND ?
+             ORDER BY started_at`,
+          )
+          .bind(userId, from, to)
+          .all(),
+      ]);
+      return {
+        response: {
+          from,
+          to,
+          today: ctx.today,
+          events: events.results,
+          completed_workouts: workouts.results,
+        },
+      };
+    }
+    case 'propose_calendar_event': {
+      const eventId = str(args.event_id, 80) || null;
+      const remove = args.remove === true;
+      let existing: Record<string, unknown> | null = null;
+      if (eventId) {
+        existing = await db
+          .prepare(
+            `SELECT kind, title, local_date, local_time, duration_min, remind_before_min, notes
+             FROM planned_events WHERE id = ? AND user_id = ? AND deleted_at IS NULL`,
+          )
+          .bind(eventId, userId)
+          .first();
+        if (!existing)
+          return { response: { error: 'event_not_found', message: 'Нет такого события' } };
+      }
+      const pick = (key: string, column: string) =>
+        args[key] !== undefined && args[key] !== '' ? args[key] : (existing?.[column] ?? null);
+      const parsed = aiPlannedEventProposalSchema.safeParse({
+        eventId,
+        remove,
+        kind: pick('kind', 'kind'),
+        title: pick('title', 'title'),
+        localDate: DATE_RE.test(str(args.date)) ? str(args.date) : (existing?.local_date ?? null),
+        localTime: pick('time', 'local_time'),
+        durationMin: num(pick('duration_min', 'duration_min')),
+        remindBeforeMin: num(pick('remind_before_min', 'remind_before_min')),
+        notes: pick('notes', 'notes'),
+        reason: str(args.reason, 300) || null,
+      });
+      if (!parsed.success) return invalid(parsed.error.issues);
+      return propose(ctx, 'planned_event', parsed.data);
     }
     case 'propose_memory_entry': {
       if (!ctx.memoryEnabled)

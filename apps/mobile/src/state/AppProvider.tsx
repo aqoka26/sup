@@ -14,6 +14,8 @@ import {
   type ReactNode,
 } from 'react';
 import { AppState, Platform } from 'react-native';
+import { getProfile } from '../core/data/queries';
+import { autoSyncHealth } from '../core/progress/health-connect-native';
 import { ApiClient, describeError } from '../core/api/client';
 import { SessionManager, type SessionUser } from '../core/auth/session';
 import type { ActionContext } from '../core/data/actions';
@@ -34,7 +36,7 @@ import { syncPhotos } from '../core/progress/photos';
 import { updateWidgets } from '../widget/update';
 import { refreshCatalog } from '../core/training/catalog';
 import { refreshUserPrograms } from '../core/ai/plans';
-import { API_URL, deviceTimeZone } from '../platform/config';
+import { API_MIRRORS, API_URL, deviceTimeZone } from '../platform/config';
 import { databaseNameFor, deleteExpoDatabase, openExpoDatabase } from '../platform/expo-db';
 import { secureStore } from '../platform/secure-store';
 
@@ -83,6 +85,7 @@ const SYNC_INTERVAL_MS = 5 * 60_000;
 
 const api = new ApiClient({
   baseUrl: API_URL,
+  mirrors: API_MIRRORS,
   // Потоковые ответы ИИ-тренера: expo/fetch отдаёт тело по частям (ReadableStream).
   streamFetch: expoFetch as unknown as typeof fetch,
 });
@@ -108,6 +111,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const runSync = useCallback(
     async (acc: Account) => {
       setSyncing(true);
+      try {
+        // Health Connect: шаги, сон, пульс, вес, вода и еда подтягиваются сами (не чаще раза
+        // в 15 минут) и уходят на сервер в этой же синхронизации.
+        const profile = await getProfile(acc.db);
+        const hc = await autoSyncHealth(acc.actions, profile?.id ?? null);
+        if (hc) acc.store.bus.emit('sync');
+      } catch {
+        // Повторим при следующей синхронизации.
+      }
       try {
         await acc.engine.sync();
       } catch {

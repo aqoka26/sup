@@ -36,6 +36,9 @@ pnpm exec wrangler r2 bucket create volt-fit-media-public
 openssl rand -base64 48 | pnpm exec wrangler secret put AUTH_SECRET --env staging
 ```
 
+Необязательно: `RELAY_SECRET` — общий секрет с ретранслятором для доступа из России, см. [RUSSIA_ACCESS.md](RUSSIA_ACCESS.md).
+В сборке приложения `EXPO_PUBLIC_API_MIRRORS` — запасные адреса API через запятую.
+
 В `wrangler.jsonc → env.<name>.vars`: `GOOGLE_CLIENT_IDS` (client ID Android/iOS/Web из Google Cloud Console), `CORS_ORIGINS`.
 
 ## 3. Миграции и деплой

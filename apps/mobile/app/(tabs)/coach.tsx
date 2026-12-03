@@ -5,6 +5,7 @@ import { describeError } from '../../src/core/api/client';
 import { CoachApi, type AiStatus, type Conversation } from '../../src/core/ai/coach';
 import { useAccount } from '../../src/state/AppProvider';
 import { Button, Card, ErrorText, Row, Screen } from '../../src/ui/components';
+import { QuickTiles } from '../../src/ui/tiles';
 import { VoicePanel } from '../../src/ui/VoicePanel';
 import { colors, radii, spacing, t } from '../../src/ui/theme';
 
@@ -140,46 +141,42 @@ export default function Coach() {
         Запросов сегодня: {status.usage.used} из {status.usage.limit}
       </Text>
 
-      <Card title="Инструменты">
-        <Row style={{ flexWrap: 'wrap' }}>
-          <Button
-            compact
-            kind="secondary"
-            label="Программа"
-            onPress={() => router.push('/programs/generate')}
-          />
-          <Button
-            compact
-            kind="secondary"
-            label="Меню"
-            onPress={() => router.push('/food/meal-plan')}
-          />
-          <Button
-            compact
-            kind="secondary"
-            label="Фото еды"
-            onPress={() => router.push('/food/photo')}
-          />
-          <Button
-            compact
-            kind="secondary"
-            label="Техника по видео"
-            onPress={() => router.push('/coach/technique')}
-          />
-          <Button
-            compact
-            kind="secondary"
-            label="Холодильник"
-            onPress={() => router.push('/food/fridge')}
-          />
-          <Button
-            compact
-            kind="secondary"
-            label="Отчёт о прогрессе"
-            onPress={() => router.push('/progress/report')}
-          />
-        </Row>
-      </Card>
+      <QuickTiles
+        items={[
+          {
+            icon: 'barbell-outline',
+            label: 'Программа',
+            onPress: () => router.push('/programs/generate'),
+          },
+          {
+            icon: 'restaurant-outline',
+            label: 'Меню',
+            onPress: () => router.push('/food/meal-plan'),
+          },
+          { icon: 'camera-outline', label: 'Фото еды', onPress: () => router.push('/food/photo') },
+          {
+            icon: 'videocam-outline',
+            label: 'Техника по видео',
+            onPress: () => router.push('/coach/technique'),
+          },
+          {
+            icon: 'snow-outline',
+            label: 'Холодильник',
+            onPress: () => router.push('/food/fridge'),
+          },
+          {
+            icon: 'stats-chart-outline',
+            label: 'Отчёт',
+            onPress: () => router.push('/progress/report'),
+          },
+          { icon: 'calendar-outline', label: 'Календарь', onPress: () => router.push('/planner') },
+          {
+            icon: 'bookmark-outline',
+            label: 'Память',
+            onPress: () => router.push('/coach/memory'),
+          },
+        ]}
+      />
       <Card title="Быстрые вопросы">
         <View style={styles.chips}>
           {status.quickPrompts.map((q) => (

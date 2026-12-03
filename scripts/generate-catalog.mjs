@@ -6,8 +6,14 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { EXERCISES } from '../migrations/seed/exercises.mjs';
+import {
+  EQUIPMENT_EXTRA,
+  EXERCISES_EXTRA,
+  EXTRA_ALTERNATIVES,
+} from '../migrations/seed/exercises-extra.mjs';
 import { PROGRAMS } from '../migrations/seed/programs.mjs';
 import { ALLERGENS, PRODUCT_CATEGORIES, PRODUCTS } from '../migrations/seed/products.mjs';
+import { PRODUCTS_EXTRA } from '../migrations/seed/products-extra.mjs';
 import { RECIPES } from '../migrations/seed/recipes.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -29,8 +35,18 @@ const HOME_EQUIPMENT = new Set([
   'pull_up_bar',
   'jump_rope',
   'bench',
+  'parallettes',
+  'rings',
+  'medicine_ball',
 ]);
-const OUTDOOR_EQUIPMENT = new Set(['none', 'pull_up_bar', 'jump_rope', 'resistance_band']);
+const OUTDOOR_EQUIPMENT = new Set([
+  'none',
+  'pull_up_bar',
+  'jump_rope',
+  'resistance_band',
+  'parallettes',
+  'rings',
+]);
 
 const PRECAUTIONS = {
   hinge: ['Держи спину нейтральной; при боли в пояснице остановись и снизь вес'],
@@ -60,6 +76,66 @@ function locations(eq) {
   return loc;
 }
 
+function exerciseSql(e, ts, lines) {
+  const [
+    slug,
+    ru,
+    en,
+    muscle,
+    secondary,
+    type,
+    load,
+    diff,
+    pattern,
+    pos,
+    eq,
+    desc,
+    steps,
+    mistakes,
+    extra = {},
+  ] = e;
+  const technique = { steps, tracking: extra.track ?? (type === 'cardio' ? 'cardio' : 'reps') };
+  lines.push(
+    `INSERT INTO exercises (id, slug, name_ru, name_en, description_ru, primary_muscle_id, exercise_type, load_type, bodyweight_factor, difficulty, movement_pattern, body_position, unilateral, locations_json, technique_json, breathing_ru, common_mistakes_json, precautions_json, status, version, created_at, updated_at) VALUES (` +
+      [
+        q(slug),
+        q(slug),
+        q(ru),
+        q(en),
+        q(desc),
+        q(muscle),
+        q(type),
+        q(load),
+        q(extra.bw ?? null),
+        q(diff),
+        q(pattern),
+        q(pos),
+        extra.uni ? 1 : 0,
+        json(locations(eq)),
+        json(technique),
+        q(BREATHING[type]),
+        json(mistakes),
+        json(PRECAUTIONS[pattern] ?? PRECAUTIONS.default),
+        q('published'),
+        1,
+        q(ts),
+        q(ts),
+      ].join(', ') +
+      ');',
+  );
+  lines.push(
+    `INSERT INTO exercise_muscles (exercise_id, muscle_group_id, role, load_factor) VALUES (${q(slug)}, ${q(muscle)}, 'primary', 1);`,
+  );
+  for (const m of secondary)
+    lines.push(
+      `INSERT INTO exercise_muscles (exercise_id, muscle_group_id, role, load_factor) VALUES (${q(slug)}, ${q(m)}, 'secondary', 0.5);`,
+    );
+  for (const item of eq)
+    lines.push(
+      `INSERT INTO exercise_equipment (exercise_id, equipment_id) VALUES (${q(slug)}, ${q(item)});`,
+    );
+}
+
 export function buildTrainingSql() {
   const lines = [
     '-- Сгенерировано scripts/generate-catalog.mjs из migrations/seed. Не редактировать вручную.',
@@ -71,65 +147,7 @@ export function buildTrainingSql() {
     '',
   ];
   const slugs = new Set(EXERCISES.map((e) => e[0]));
-  for (const e of EXERCISES) {
-    const [
-      slug,
-      ru,
-      en,
-      muscle,
-      secondary,
-      type,
-      load,
-      diff,
-      pattern,
-      pos,
-      eq,
-      desc,
-      steps,
-      mistakes,
-      extra = {},
-    ] = e;
-    const technique = { steps, tracking: extra.track ?? (type === 'cardio' ? 'cardio' : 'reps') };
-    lines.push(
-      `INSERT INTO exercises (id, slug, name_ru, name_en, description_ru, primary_muscle_id, exercise_type, load_type, bodyweight_factor, difficulty, movement_pattern, body_position, unilateral, locations_json, technique_json, breathing_ru, common_mistakes_json, precautions_json, status, version, created_at, updated_at) VALUES (` +
-        [
-          q(slug),
-          q(slug),
-          q(ru),
-          q(en),
-          q(desc),
-          q(muscle),
-          q(type),
-          q(load),
-          q(extra.bw ?? null),
-          q(diff),
-          q(pattern),
-          q(pos),
-          extra.uni ? 1 : 0,
-          json(locations(eq)),
-          json(technique),
-          q(BREATHING[type]),
-          json(mistakes),
-          json(PRECAUTIONS[pattern] ?? PRECAUTIONS.default),
-          q('published'),
-          1,
-          q(TS),
-          q(TS),
-        ].join(', ') +
-        ');',
-    );
-    lines.push(
-      `INSERT INTO exercise_muscles (exercise_id, muscle_group_id, role, load_factor) VALUES (${q(slug)}, ${q(muscle)}, 'primary', 1);`,
-    );
-    for (const m of secondary)
-      lines.push(
-        `INSERT INTO exercise_muscles (exercise_id, muscle_group_id, role, load_factor) VALUES (${q(slug)}, ${q(m)}, 'secondary', 0.5);`,
-      );
-    for (const item of eq)
-      lines.push(
-        `INSERT INTO exercise_equipment (exercise_id, equipment_id) VALUES (${q(slug)}, ${q(item)});`,
-      );
-  }
+  for (const e of EXERCISES) exerciseSql(e, TS, lines);
   for (const e of EXERCISES) {
     for (const alt of e[14]?.alts ?? []) {
       if (!slugs.has(alt)) throw new Error(`Unknown alternative ${alt} for ${e[0]}`);
@@ -226,6 +244,50 @@ export function computedRecipeTags(recipe, byId) {
   return [...tags].sort();
 }
 
+function productSql(p, byId, ts, lines) {
+  const [slug, ru, en, category, ...rest] = p;
+  if (byId.has(slug)) throw new Error(`Duplicate product ${slug}`);
+  if (!(category in PRODUCT_CATEGORIES)) throw new Error(`Unknown category ${category}`);
+  const extra = rest[8] ?? {};
+  for (const a of extra.allergens ?? [])
+    if (!(a in ALLERGENS)) throw new Error(`Unknown allergen ${a} in ${slug}`);
+  byId.set(slug, p);
+  const id = `p_${slug}`;
+  lines.push(
+    `INSERT INTO products (id, name, brand, source, source_ref, source_license, base_unit, serving_size, package_size, density_g_per_ml, ingredients_text, allergens_json, image_url, moderation_status, fetched_at, created_at, updated_at, name_en, category, serving_label, name_search) VALUES (` +
+      [
+        q(id),
+        q(ru),
+        'NULL',
+        q('catalog'),
+        'NULL',
+        'NULL',
+        q('g'),
+        q(extra.serving ?? null),
+        'NULL',
+        q(extra.density ?? null),
+        'NULL',
+        json(extra.allergens ?? []),
+        'NULL',
+        q('approved'),
+        'NULL',
+        q(ts),
+        q(ts),
+        q(en),
+        q(category),
+        q(extra.servingLabel ?? null),
+        q(searchKey(ru, en)),
+      ].join(', ') +
+      ');',
+  );
+  lines.push(
+    `INSERT INTO product_nutrition (product_id, ${NUTRIENT_COLUMNS.join(', ')}) VALUES (${q(id)}, ${rest
+      .slice(0, 8)
+      .map(q)
+      .join(', ')});`,
+  );
+}
+
 export function buildNutritionSql() {
   const lines = [
     '-- Сгенерировано scripts/generate-catalog.mjs из migrations/seed. Не редактировать вручную.',
@@ -240,49 +302,7 @@ export function buildNutritionSql() {
     '',
   ];
   const byId = new Map();
-  for (const p of PRODUCTS) {
-    const [slug, ru, en, category, ...rest] = p;
-    if (byId.has(slug)) throw new Error(`Duplicate product ${slug}`);
-    if (!(category in PRODUCT_CATEGORIES)) throw new Error(`Unknown category ${category}`);
-    const extra = rest[8] ?? {};
-    for (const a of extra.allergens ?? [])
-      if (!(a in ALLERGENS)) throw new Error(`Unknown allergen ${a} in ${slug}`);
-    byId.set(slug, p);
-    const id = `p_${slug}`;
-    lines.push(
-      `INSERT INTO products (id, name, brand, source, source_ref, source_license, base_unit, serving_size, package_size, density_g_per_ml, ingredients_text, allergens_json, image_url, moderation_status, fetched_at, created_at, updated_at, name_en, category, serving_label, name_search) VALUES (` +
-        [
-          q(id),
-          q(ru),
-          'NULL',
-          q('catalog'),
-          'NULL',
-          'NULL',
-          q('g'),
-          q(extra.serving ?? null),
-          'NULL',
-          q(extra.density ?? null),
-          'NULL',
-          json(extra.allergens ?? []),
-          'NULL',
-          q('approved'),
-          'NULL',
-          q(TS),
-          q(TS),
-          q(en),
-          q(category),
-          q(extra.servingLabel ?? null),
-          q(searchKey(ru, en)),
-        ].join(', ') +
-        ');',
-    );
-    lines.push(
-      `INSERT INTO product_nutrition (product_id, ${NUTRIENT_COLUMNS.join(', ')}) VALUES (${q(id)}, ${rest
-        .slice(0, 8)
-        .map(q)
-        .join(', ')});`,
-    );
-  }
+  for (const p of PRODUCTS) productSql(p, byId, TS, lines);
   lines.push('');
   const keys = new Set();
   for (const r of RECIPES) {
@@ -327,6 +347,95 @@ export function buildNutritionSql() {
   return lines.join('\n') + '\n';
 }
 
+const TS2 = '2026-12-03T00:00:00.000Z';
+const MUSCLES = new Set([
+  'chest',
+  'back',
+  'lats',
+  'traps',
+  'lower_back',
+  'shoulders',
+  'biceps',
+  'triceps',
+  'forearms',
+  'abs',
+  'obliques',
+  'glutes',
+  'quadriceps',
+  'hamstrings',
+  'adductors',
+  'calves',
+]);
+
+/** Второй выпуск каталога: новое оборудование, упражнения и связи альтернатив. */
+export function buildTrainingExtraSql() {
+  const lines = [
+    '-- Сгенерировано scripts/generate-catalog.mjs из migrations/seed/exercises-extra.mjs. Не редактировать вручную.',
+    '-- Второй выпуск каталога: пауэрлифтинг, тяжёлая атлетика и кроссфит, воркаут, бодибилдинг, кардио.',
+    '',
+  ];
+  const known = new Set(EXERCISES.map((e) => e[0]));
+  const equipment = new Set([
+    'barbell',
+    'dumbbell',
+    'kettlebell',
+    'ez_bar',
+    'cable',
+    'machine',
+    'smith_machine',
+    'bench',
+    'pull_up_bar',
+    'dip_bars',
+    'resistance_band',
+    'none',
+    'treadmill',
+    'bike',
+    'rower',
+    'jump_rope',
+  ]);
+  for (const [id, ru, en, cat] of EQUIPMENT_EXTRA) {
+    equipment.add(id);
+    lines.push(
+      `INSERT INTO equipment (id, name_ru, name_en, category) VALUES (${q(id)}, ${q(ru)}, ${q(en)}, ${q(cat)});`,
+    );
+  }
+  for (const e of EXERCISES_EXTRA) {
+    if (known.has(e[0])) throw new Error(`Duplicate exercise ${e[0]}`);
+    known.add(e[0]);
+  }
+  for (const e of EXERCISES_EXTRA) {
+    for (const m of [e[3], ...e[4]])
+      if (!MUSCLES.has(m)) throw new Error(`Unknown muscle ${m} in ${e[0]}`);
+    for (const item of e[10])
+      if (!equipment.has(item)) throw new Error(`Unknown equipment ${item} in ${e[0]}`);
+    exerciseSql(e, TS2, lines);
+  }
+  const pairs = [
+    ...EXERCISES_EXTRA.flatMap((e) => (e[14]?.alts ?? []).map((alt) => [e[0], alt])),
+    ...EXTRA_ALTERNATIVES,
+  ];
+  for (const [from, alt] of pairs) {
+    if (!known.has(from) || !known.has(alt))
+      throw new Error(`Unknown alternative ${from} -> ${alt}`);
+    lines.push(
+      `INSERT OR IGNORE INTO exercise_alternatives (exercise_id, alternative_id) VALUES (${q(from)}, ${q(alt)});`,
+    );
+  }
+  return lines.join('\n') + '\n';
+}
+
+/** Второй выпуск базовых продуктов: популярные продукты и готовые блюда. */
+export function buildNutritionExtraSql() {
+  const lines = [
+    '-- Сгенерировано scripts/generate-catalog.mjs из migrations/seed/products-extra.mjs. Не редактировать вручную.',
+    '-- Второй выпуск базовых продуктов: популярные продукты и готовые блюда (на 100 г, справочные значения).',
+    '',
+  ];
+  const byId = new Map(PRODUCTS.map((p) => [p[0], p]));
+  for (const p of PRODUCTS_EXTRA) productSql(p, byId, TS2, lines);
+  return lines.join('\n') + '\n';
+}
+
 const OUTPUTS = [
   {
     file: 'migrations/d1/0008_exercise_catalog.sql',
@@ -334,9 +443,19 @@ const OUTPUTS = [
     summary: `${EXERCISES.length} exercises, ${PROGRAMS.length} programs`,
   },
   {
+    file: 'migrations/d1/0015_exercise_catalog_2.sql',
+    build: buildTrainingExtraSql,
+    summary: `${EXERCISES_EXTRA.length} more exercises, ${EQUIPMENT_EXTRA.length} equipment`,
+  },
+  {
     file: 'migrations/d1/0009_nutrition_catalog.sql',
     build: buildNutritionSql,
     summary: `${PRODUCTS.length} products, ${RECIPES.length} recipes`,
+  },
+  {
+    file: 'migrations/d1/0016_nutrition_catalog_2.sql',
+    build: buildNutritionExtraSql,
+    summary: `${PRODUCTS_EXTRA.length} more products`,
   },
 ];
 

@@ -8,6 +8,7 @@ import {
   HEALTH_TYPES,
   importHealthData,
   setEnabledHealthTypes,
+  type HealthImportResult,
   type HealthType,
 } from '../../src/core/progress/health-connect';
 import {
@@ -37,7 +38,15 @@ export default function Health() {
   const account = useAccount();
   const [availability, setAvailability] = useState<HealthAvailability | null>(null);
   const [granted, setGranted] = useState<HealthType[]>([]);
-  const [wanted, setWanted] = useState<HealthType[]>(['steps', 'sleep']);
+  const [wanted, setWanted] = useState<HealthType[]>([
+    'steps',
+    'sleep',
+    'resting_heart_rate',
+    'heart_rate',
+    'weight',
+    'hydration',
+    'nutrition',
+  ]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -76,6 +85,23 @@ export default function Health() {
     }
   };
 
+  const report = (r: HealthImportResult, head: string) => {
+    const parts = [
+      r.stepsDays ? `шаги — ${r.stepsDays} дн.` : null,
+      r.sleepDays ? `сон — ${r.sleepDays} дн.` : null,
+      r.heartRateDays ? `пульс — ${r.heartRateDays} дн.` : null,
+      r.weights ? `взвешиваний — ${r.weights}` : null,
+      r.bodyFat ? `% жира — ${r.bodyFat}` : null,
+      r.waterEntries ? `воды — ${r.waterEntries} записей` : null,
+      r.meals ? `приёмов пищи — ${r.meals}` : null,
+    ].filter(Boolean);
+    setNotice(`${head}: ${parts.length ? parts.join(', ') : 'новых данных нет'}.`);
+    if (r.errors.length)
+      setError(
+        `Не удалось прочитать: ${r.errors.map((e) => `${HEALTH_TYPE_LABELS[e.type]} (${e.message})`).join(', ')}`,
+      );
+  };
+
   const connectAndImport = () =>
     run(async () => {
       if (!wanted.length) throw new Error('Выбери хотя бы один тип данных');
@@ -92,9 +118,7 @@ export default function Health() {
         30,
         data?.profile?.id ?? null,
       );
-      setNotice(
-        `Импортировано за 30 дней: шаги — ${r.stepsDays} дн., сон — ${r.sleepDays} дн., пульс — ${r.heartRateDays} дн., взвешиваний — ${r.weights}`,
-      );
+      report(r, 'Импортировано за 30 дней');
     });
 
   const refresh = () =>
@@ -107,9 +131,7 @@ export default function Health() {
         7,
         data?.profile?.id ?? null,
       );
-      setNotice(
-        `Обновлено: шаги — ${r.stepsDays} дн., сон — ${r.sleepDays} дн., взвешиваний — ${r.weights}`,
-      );
+      report(r, 'Обновлено за 7 дней');
     });
 
   const revoke = () =>
@@ -151,9 +173,11 @@ export default function Health() {
   return (
     <Screen edges={['bottom']}>
       <Text style={t.bodySecondary}>
-        VOLT FIT только читает выбранные данные из Health Connect и ничего туда не записывает.
-        Совпадающие записи с телефона и часов не суммируются дважды; у каждого значения сохраняется
-        источник.
+        VOLT FIT только читает выбранные данные из Health Connect и ничего туда не записывает. После
+        подключения данные подтягиваются сами при каждом открытии приложения (не чаще раза в 15
+        минут): шаги, сон и пульс — в восстановление, вес и % жира — в замеры, вода — в дневник
+        воды, еда из других приложений — в дневник питания. Совпадающие записи с телефона и часов не
+        суммируются дважды.
       </Text>
       <Card title="Какие данные читать">
         <Chips
@@ -175,7 +199,7 @@ export default function Health() {
         {data?.enabled.length ? (
           <Button
             kind="secondary"
-            label="Обновить за 7 дней"
+            label="Синхронизировать сейчас"
             disabled={busy}
             onPress={() => void refresh()}
           />

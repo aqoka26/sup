@@ -23,7 +23,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     // Номер сборки: в CI задаётся ANDROID_VERSION_CODE (номер запуска), локально — 1.
     versionCode: Number(process.env.ANDROID_VERSION_CODE ?? '1'),
     // Только нужные разрешения: камера — сканер штрихкодов и фото прогресса; Health Connect —
-    // только чтение шагов, сна, пульса покоя и веса (запрашиваются в приложении по выбору).
+    // только чтение шагов, сна, пульса, веса, % жира, воды и питания (запрашиваются в приложении по выбору).
     // Уведомления — для напоминаний (Android 13+ спрашивает разрешение в приложении).
     permissions: [
       'POST_NOTIFICATIONS',
@@ -36,6 +36,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       'android.permission.health.READ_SLEEP',
       'android.permission.health.READ_RESTING_HEART_RATE',
       'android.permission.health.READ_WEIGHT',
+      'android.permission.health.READ_HEART_RATE',
+      'android.permission.health.READ_BODY_FAT',
+      'android.permission.health.READ_HYDRATION',
+      'android.permission.health.READ_NUTRITION',
     ],
     adaptiveIcon: {
       foregroundImage: './assets/adaptive-icon.png',
@@ -111,6 +115,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   experiments: { typedRoutes: true },
   extra: {
     apiUrl: process.env.EXPO_PUBLIC_API_URL ?? DEFAULT_API_URL,
+    apiMirrors: (process.env.EXPO_PUBLIC_API_MIRRORS ?? '')
+      .split(',')
+      .map((u) => u.trim())
+      .filter((u) => u.startsWith('https://')),
     siteUrl: process.env.EXPO_PUBLIC_SITE_URL ?? DEFAULT_SITE_URL,
   },
 });

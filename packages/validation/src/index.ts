@@ -480,7 +480,34 @@ export const aiGoalUpdateProposalSchema = z
   );
 export type AiGoalUpdateProposal = z.infer<typeof aiGoalUpdateProposalSchema>;
 
-export const AI_PROPOSAL_TYPES = ['food_entry', 'goal_update', 'memory_entry'] as const;
+/**
+ * Предложение ИИ для календаря: новое событие (eventId = null), перенос или изменение
+ * существующего, либо его удаление (remove = true). Применяет пользователь в приложении.
+ */
+export const aiPlannedEventProposalSchema = z
+  .object({
+    eventId: shortText(80).nullable(),
+    remove: z.boolean(),
+    kind: z.enum(PLANNED_EVENT_KINDS),
+    title: shortText(120).min(1),
+    localDate,
+    localTime: hhmm.nullable(),
+    durationMin: z.number().int().min(1).max(1440).nullable(),
+    remindBeforeMin: z.number().int().min(0).max(1440).nullable(),
+    notes: shortText(1000).nullable(),
+    reason: shortText(300).nullable(),
+  })
+  .refine((e) => !e.remove || e.eventId !== null, {
+    message: 'Для удаления нужен eventId',
+  });
+export type AiPlannedEventProposal = z.infer<typeof aiPlannedEventProposalSchema>;
+
+export const AI_PROPOSAL_TYPES = [
+  'food_entry',
+  'goal_update',
+  'memory_entry',
+  'planned_event',
+] as const;
 export type AiProposalType = (typeof AI_PROPOSAL_TYPES)[number];
 
 // ───────────────────────── Анализ фото еды (FOOD_VISION) ─────────────────────────

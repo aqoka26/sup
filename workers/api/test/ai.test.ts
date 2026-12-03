@@ -291,6 +291,52 @@ describe('AI coach API', () => {
     expect(msgs.json.items[1].proposals[0]).toMatchObject({ id: proposal.id, status: 'accepted' });
   });
 
+  it('reads the calendar and proposes moving an event', async () => {
+    const u = await readyUser();
+    const now = new Date().toISOString();
+    const today = now.slice(0, 10);
+    await DB.prepare(
+      `INSERT INTO planned_events (id, user_id, kind, title, local_date, local_time, duration_min, remind_before_min, created_at, updated_at)
+       VALUES ('ev-1', ?, 'workout', 'Ноги', ?, '18:00', 60, 30, ?, ?)`,
+    )
+      .bind(u.user.id, today, now, now)
+      .run();
+    let n = 0;
+    const requests = fakeGemini(() =>
+      n++ === 0
+        ? sse([callChunk('get_calendar', {})])
+        : n === 2
+          ? sse([callChunk('propose_calendar_event', { event_id: 'ev-1', time: '07:30' })])
+          : sse([textChunk('Перенёс на утро, подтверди.', 'STOP')]),
+    );
+    const r = await chat(u.accessToken, `/ai/conversations/${u.conversationId}/messages`, {
+      text: 'Перенеси тренировку на утро',
+    });
+    expect(r.status).toBe(200);
+    const system = (requests[0]!.body as { systemInstruction: { parts: { text: string }[] } })
+      .systemInstruction.parts[0]!.text;
+    expect(system).toContain('"upcoming_events"');
+    expect(system).toContain('Ноги');
+    const toolReply = JSON.stringify(requests[1]!.body);
+    expect(toolReply).toContain('ev-1');
+    const proposal = r.events.find((e) => e.event === 'proposal')!.data as {
+      type: string;
+      payload: Record<string, unknown>;
+    };
+    expect(proposal.type).toBe('planned_event');
+    // Не указанные поля берутся из существующего события.
+    expect(proposal.payload).toMatchObject({
+      eventId: 'ev-1',
+      remove: false,
+      kind: 'workout',
+      title: 'Ноги',
+      localDate: today,
+      localTime: '07:30',
+      durationMin: 60,
+      remindBeforeMin: 30,
+    });
+  });
+
   it('offers the memory tool only with memory consent and stores accepted memory', async () => {
     const u = await readyUser();
     let tools: string[] = [];

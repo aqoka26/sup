@@ -184,4 +184,32 @@ describe('настройки', () => {
     expect(normalizeReminderSettings({ quietHours: null }).quietHours).toBeNull();
     expect(normalizeReminderSettings('x')).toEqual(DEFAULT_REMINDER_SETTINGS);
   });
+
+  it('тексты зависят от ситуации: остаток воды, программа, уже записанная еда', () => {
+    const r = planReminders(
+      allOn,
+      {
+        ...ctx,
+        waterTodayMl: 800,
+        waterGoalMl: 2000,
+        mealsLoggedToday: ['breakfast'],
+        nextWorkoutName: 'День ног',
+      },
+      now,
+      TZ,
+      '2026-03-09',
+    );
+    const water = r.filter((n) => n.category === 'water');
+    expect(water.find((n) => n.localDate === '2026-03-09')!.body).toContain('1,2 л');
+    expect(water.find((n) => n.localDate === '2026-03-10')!.body).toBe('Не забудь попить воды');
+    expect(r.find((n) => n.key === 'workout:2026-03-09')!.body).toBe('По программе: День ног');
+    const meals = r.filter((n) => n.category === 'meals' && n.localDate === '2026-03-09');
+    expect(meals.map((n) => n.key)).toEqual(['meal:2026-03-09:lunch', 'meal:2026-03-09:dinner']);
+    expect(r.some((n) => n.key === 'meal:2026-03-10:breakfast')).toBe(true);
+  });
+
+  it('время приёмов пищи читается из настроек, битое заменяется значением по умолчанию', () => {
+    const s = normalizeReminderSettings({ mealTimes: { breakfast: '07:15', lunch: 'xx' } });
+    expect(s.mealTimes).toEqual({ breakfast: '07:15', lunch: '13:30', dinner: '19:30' });
+  });
 });

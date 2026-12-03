@@ -6,7 +6,8 @@ import {
 } from '@expo-google-fonts/manrope';
 import { fontFamilies } from '@volt/design-tokens';
 import { useFonts } from 'expo-font';
-import { Stack } from 'expo-router';
+import * as Notifications from 'expo-notifications';
+import { router, Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
@@ -16,11 +17,28 @@ import { colors } from '../src/ui/theme';
 
 void SplashScreen.preventAutoHideAsync();
 
+/** Уже обработанное нажатие на уведомление — чтобы не открывать экран повторно. */
+let lastHandled: string | null = null;
+
 function Navigator() {
   const { phase } = useApp();
   useEffect(() => {
     if (phase.kind !== 'booting') void SplashScreen.hideAsync();
   }, [phase.kind]);
+  // Нажатие на уведомление со ссылкой (идущая тренировка) открывает нужный экран.
+  const ready = phase.kind === 'ready';
+  useEffect(() => {
+    if (!ready) return;
+    const open = (r: Notifications.NotificationResponse | null) => {
+      if (!r || r.notification.request.identifier + r.notification.date === lastHandled) return;
+      lastHandled = r.notification.request.identifier + r.notification.date;
+      const url = r.notification.request.content.data?.url;
+      if (typeof url === 'string' && url.startsWith('/')) router.push(url as never);
+    };
+    open(Notifications.getLastNotificationResponse());
+    const sub = Notifications.addNotificationResponseReceivedListener(open);
+    return () => sub.remove();
+  }, [ready]);
   return (
     <Stack
       screenOptions={{

@@ -55,7 +55,7 @@
 | `GET /catalog/training`                    | user                   | 60/час/user  | Каталог упражнений (≥ 100), программы, мышцы, инвентарь. `ETag` = версия каталога, `If-None-Match` → 304, кэш KV 1 ч (этап 2)                                                                                                                                                                                                            |
 | `GET /catalog/nutrition`                   | user                   | 60/час/user  | Базовые продукты (≥ 100, на 100 г, справочные значения), рецепты (≥ 50) с ингредиентами, приёмы пищи. `ETag`/304, кэш KV 1 ч (этап 3)                                                                                                                                                                                                    |
 | `GET /products/barcode/:code?format=upc_e` | user                   | 60/мин/user  | EAN-13/EAN-8/UPC-A/UPC-E/GTIN-14 → `{ product, stale }`. Цепочка: D1 → Open Food Facts (API v2, только нужные поля), найденное сохраняется в D1 на 30 дней, «не найдено» — в KV на сутки. Ошибки: `INVALID_BARCODE` 400, `PRODUCT_NOT_FOUND` 404, `UPSTREAM_UNAVAILABLE` 503 (retryable; при наличии копии отдаётся она с `stale: true`) |
-| `GET /products/search?q=&limit=`           | user                   | 120/мин/user | Поиск по названию/бренду среди каталога и сохранённых товаров OFF (без учёта регистра, ё = е)                                                                                                                                                                                                                                            |
+| `GET /products/search?q=&limit=`           | user                   | 120/мин/user | Поиск по названию/бренду среди каталога и сохранённых товаров OFF (без учёта регистра, ё = е); если найдено меньше 5 и запрос ≥ 3 символов — дополняется поиском Open Food Facts (кэш 7 дней, не чаще 8 раз в минуту на весь API)                                                                                                        |
 | `GET /products/:id`                        | user                   |              | Один продукт                                                                                                                                                                                                                                                                                                                             |
 
 Ответ токенов:
@@ -180,8 +180,9 @@ Expo Push Service: cron раз в час проверяет день и час �
 
 Инструменты модели: `get_daily_nutrition`, `get_workout_history`, `get_body_measurements`, `get_recovery_summary`
 (только с согласием `health_data_ai`), `search_exercises`, `search_products`, `search_recipes`, `calculate_macros`,
-`calculate_training_volume`, `propose_food_entry`, `propose_goal_update`, `propose_memory_entry` (только с согласием
-`ai_memory`). Инструменты читают данные только текущего пользователя; `propose_*` ничего не меняют.
+`calculate_training_volume`, `get_calendar` (события календаря и выполненные тренировки, до 62 дней), `propose_food_entry`,
+`propose_goal_update`, `propose_calendar_event` (добавить, перенести или удалить событие — после подтверждения
+пользователем), `propose_memory_entry` (только с согласием `ai_memory`). Инструменты читают данные только текущего пользователя; `propose_*` ничего не меняют.
 
 ## Админ-панель (этап 7)
 

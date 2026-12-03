@@ -30,9 +30,20 @@ export async function consumeRateLimit(
 
 type KeyFn = (c: Context<AppEnv>) => string | Promise<string>;
 
-/** Ключ по IP клиента (заголовок Cloudflare); IP хэшируется перед сохранением. */
-export const byIp: KeyFn = async (c) =>
-  `ip:${await sha256Hex(c.req.header('CF-Connecting-IP') ?? 'unknown')}`;
+/**
+ * IP клиента. Запросы через собственный ретранслятор (зеркало API для сетей, где Cloudflare
+ * замедляют) приходят с IP ретранслятора; настоящий IP он передаёт в X-Relay-Client-IP вместе
+ * с общим секретом RELAY_SECRET. Без верного секрета заголовок игнорируется.
+ */
+export function clientIp(c: Context<AppEnv>): string {
+  const secret = c.env.RELAY_SECRET;
+  const relayed = c.req.header('X-Relay-Client-IP');
+  if (secret && relayed && c.req.header('X-Relay-Secret') === secret) return relayed.slice(0, 64);
+  return c.req.header('CF-Connecting-IP') ?? 'unknown';
+}
+
+/** Ключ по IP клиента; IP хэшируется перед сохранением. */
+export const byIp: KeyFn = async (c) => `ip:${await sha256Hex(clientIp(c))}`;
 export const byUser: KeyFn = (c) => `user:${c.get('user').id}`;
 
 export const rateLimit = (name: string, limit: number, windowSec: number, key: KeyFn = byIp) =>

@@ -5,10 +5,22 @@ import {
 } from '@volt/calculations';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, Pressable, Text, TextInput, View } from 'react-native';
 import {
+  Alert,
+  KeyboardAvoidingView,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  hideWorkoutLive,
   nativeScheduler,
   notificationPermission,
+  showWorkoutLive,
 } from '../../src/core/engagement/notifications-native';
 import { scheduleRestEnd } from '../../src/core/engagement/reminders';
 import { getExercisesByIds, type CachedExercise } from '../../src/core/training/catalog';
@@ -31,8 +43,9 @@ import {
   type SetRecord,
 } from '../../src/core/training/workout';
 import { useAccount, useLiveQuery } from '../../src/state/AppProvider';
-import { Button, Card, Chips, ErrorText, Row, Screen } from '../../src/ui/components';
+import { Button, Chips, ErrorText, ProgressBar, Row, Screen } from '../../src/ui/components';
 import { formatSetTarget, PROGRESSION_TEXT } from '../../src/ui/labels';
+import { useKeyboardOffset } from '../../src/ui/keyboard';
 import { VoicePanel } from '../../src/ui/VoicePanel';
 import { colors, radii, spacing, t } from '../../src/ui/theme';
 
@@ -57,6 +70,8 @@ export default function WorkoutScreen() {
   const [error, setError] = useState<string | null>(null);
   const [finishing, setFinishing] = useState(false);
   const [difficulty, setDifficulty] = useState<string | null>(null);
+  const [focus, setFocus] = useState<string | null>(null);
+  const kbOffset = useKeyboardOffset();
 
   const { data } = useLiveQuery(
     async (db) => {
@@ -66,10 +81,7 @@ export default function WorkoutScreen() {
         db,
         w.exercises.map((e) => e.exerciseId),
       );
-      const extra = new Map<
-        string,
-        { last: Awaited<ReturnType<typeof lastPerformance>>; rec: ProgressionRecommendation | null }
-      >();
+      const extra = new Map<string, ExerciseExtra>();
       for (const se of w.exercises) {
         const ex = exercises.get(se.exerciseId);
         extra.set(se.id, {
@@ -87,6 +99,9 @@ export default function WorkoutScreen() {
 
   const active = data?.w.status === 'active';
   const now = useNow(1000, active);
+  // Текущее упражнение — первое, где остались невыполненные подходы.
+  const current = data?.w.exercises.find((e) => e.sets.some((s) => !s.completed))?.id ?? null;
+  useEffect(() => setFocus(null), [current]);
   // Уведомление об окончании отдыха — на случай, если приложение свёрнуто.
   const restEndsAt = active && data?.w.rest ? data.w.rest.endsAtMs : null;
   useEffect(() => {
@@ -95,6 +110,42 @@ export default function WorkoutScreen() {
       await scheduleRestEnd(account.db, nativeScheduler, restEndsAt);
     })().catch(() => undefined);
   }, [restEndsAt, account.db]);
+  // Постоянное уведомление: что делать дальше и когда закончится отдых — видно без открытия приложения.
+  const live = (() => {
+    if (!data || !active) return null;
+    const ws = data.w;
+    const se = ws.exercises.find((e) => e.id === current);
+    const done = ws.exercises.reduce((n, e) => n + e.sets.filter((s) => s.completed).length, 0);
+    const total = ws.exercises.reduce((n, e) => n + e.sets.length, 0);
+    const title = `${ws.name} · ${done}/${total} подходов`;
+    if (!se) return { title, body: 'Все подходы выполнены — можно завершать' };
+    const ex = data.exercises.get(se.exerciseId);
+    const i = se.sets.findIndex((s) => !s.completed);
+    const set = se.sets[i];
+    const target =
+      set && set.weightKg != null && set.reps != null
+        ? ` · ${set.weightKg} кг × ${set.reps}`
+        : set?.reps != null
+          ? ` · ${set.reps} повт.`
+          : '';
+    const next = `${ex?.nameRu ?? 'упражнение'}, подход ${i + 1}${target}`;
+    const endsAt = ws.rest?.endsAtMs ?? null;
+    return endsAt && endsAt > Date.now()
+      ? {
+          title,
+          body: `Отдых до ${new Date(endsAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}. Дальше: ${next}`,
+        }
+      : { title, body: `Сейчас: ${next}` };
+  })();
+  const liveKey = live ? `${live.title}|${live.body}` : null;
+  useEffect(() => {
+    if (!live) {
+      if (data && !active) void hideWorkoutLive();
+      return;
+    }
+    void showWorkoutLive(live.title, live.body, id).catch(() => undefined);
+    // Обновляем только при смене текста.
+  }, [liveKey]);
   if (!data)
     return (
       <Screen edges={['bottom']}>
@@ -103,6 +154,7 @@ export default function WorkoutScreen() {
     );
   const { w } = data;
   const restLeft = w.rest ? restTimerRemainingMs(w.rest, now) : 0;
+  const resting = active && w.rest !== null && (restLeft > 0 || w.rest.pausedRemainingMs != null);
   const run = (fn: () => Promise<unknown>) => {
     setError(null);
     fn().catch((e: unknown) => setError(e instanceof Error ? e.message : 'Ошибка'));
@@ -113,6 +165,7 @@ export default function WorkoutScreen() {
       perceivedDifficulty: difficulty ? Number(difficulty) : null,
       notes: null,
     });
+    await hideWorkoutLive();
     setFinishing(false);
   };
 
@@ -125,145 +178,273 @@ export default function WorkoutScreen() {
         onPress: () =>
           run(async () => {
             await abandonWorkout(account.actions, w.id);
+            await hideWorkoutLive();
             router.back();
           }),
       },
     ]);
 
   const summary = summarize(w);
+  const elapsed = active
+    ? formatDuration(now - Date.parse(w.startedAt) - w.pausedTotalMs)
+    : w.finishedAt
+      ? formatDuration(Date.parse(w.finishedAt) - Date.parse(w.startedAt))
+      : '—';
+  const totalSets = w.exercises.reduce((n, e) => n + e.sets.length, 0);
+  const currentSe = w.exercises.find((e) => e.id === current);
+  const currentName = currentSe
+    ? (data.exercises.get(currentSe.exerciseId)?.nameRu ?? currentSe.exerciseId)
+    : null;
+  const nextSetNo = currentSe ? currentSe.sets.findIndex((s) => !s.completed) + 1 : 0;
+  const expanded = focus ?? current;
 
   return (
-    <Screen edges={['bottom']}>
-      <Stack.Screen options={{ title: active ? 'Тренировка' : 'Итоги тренировки' }} />
-      <Text style={t.h2}>{w.name}</Text>
-      <Text style={t.caption}>
-        {active
-          ? `Идёт ${formatDuration(now - Date.parse(w.startedAt) - w.pausedTotalMs)}`
-          : `${w.status === 'abandoned' ? 'Прервана' : 'Завершена'} · ${w.finishedAt ? formatDuration(Date.parse(w.finishedAt) - Date.parse(w.startedAt)) : ''}`}
-        {` · подходов ${summary.completedSets}`}
-        {summary.tonnageKg ? ` · тоннаж ${Math.round(summary.tonnageKg)} кг` : ''}
-      </Text>
-      <ErrorText>{error}</ErrorText>
-      {active && !account.user.isGuest ? (
-        <VoicePanel
-          workout={w}
-          names={
-            new Map([...data.exercises].map(([exId, ex]) => [exId, ex.nameRu] as [string, string]))
-          }
-          onFinishRequested={() => setFinishing(true)}
-        />
-      ) : null}
-
-      {active && w.rest && (restLeft > 0 || w.rest.pausedRemainingMs) ? (
-        <View
-          style={{
-            backgroundColor: colors.surfaceSecondary,
-            borderRadius: radii.card,
-            padding: spacing.md,
-            gap: spacing.xs,
-          }}
-          accessibilityLiveRegion="polite"
-        >
-          <Text style={t.label}>ОТДЫХ</Text>
-          <Text
-            style={t.metricXL}
-            accessibilityLabel={`Отдых, осталось ${Math.ceil(restLeft / 1000)} секунд`}
-          >
-            {formatDuration(restLeft)}
-          </Text>
-          <Row>
-            <Button
-              compact
-              kind="secondary"
-              label="−15 с"
-              onPress={() => run(() => adjustRest(account.actions, w.id, -15))}
-            />
-            <Button
-              compact
-              kind="secondary"
-              label="+15 с"
-              onPress={() => run(() => adjustRest(account.actions, w.id, 15))}
-            />
-            <Button
-              compact
-              kind="secondary"
-              label="Пропустить"
-              onPress={() => run(() => skipRest(account.actions, w.id))}
-            />
-          </Row>
-        </View>
-      ) : active && w.rest ? (
-        <Text style={[t.bodyStrong, { color: colors.primary }]} accessibilityLiveRegion="assertive">
-          Отдых окончен — следующий подход
-        </Text>
-      ) : null}
-
-      {w.exercises.map((se) => (
-        <ExerciseCard
-          key={se.id}
-          se={se}
-          ex={data.exercises.get(se.exerciseId)}
-          extra={data.extra.get(se.id)}
-          active={active}
-          onError={setError}
-          sessionId={w.id}
-        />
-      ))}
-
-      {active ? (
-        <>
-          <Button
-            kind="secondary"
-            label="Добавить упражнение"
-            onPress={() => router.push({ pathname: '/exercises', params: { sessionId: w.id } })}
-          />
-          {finishing ? (
-            <Card title="Насколько тяжело было?">
-              <Text style={t.caption}>
-                1 — очень легко, 10 — предельно тяжело. Можно пропустить.
-              </Text>
-              <Chips
-                options={['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'].map((v) => ({
-                  value: v,
-                  label: v,
-                }))}
-                value={difficulty}
-                onChange={setDifficulty}
+    <SafeAreaView style={styles.screen} edges={['bottom']}>
+      <Stack.Screen
+        options={{
+          title: active ? w.name : 'Итоги тренировки',
+          headerRight: active
+            ? () => (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Прервать тренировку"
+                  onPress={confirmAbandon}
+                  hitSlop={8}
+                  style={styles.headerAction}
+                >
+                  <Text style={[t.caption, { color: colors.error }]}>Прервать</Text>
+                </Pressable>
+              )
+            : undefined,
+        }}
+      />
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior="padding"
+        keyboardVerticalOffset={kbOffset}
+      >
+        {/* Верхняя панель не прокручивается: время, отдых и следующий подход всегда на виду. */}
+        <View style={styles.topBar} accessibilityLiveRegion="polite">
+          {resting && w.rest ? (
+            <>
+              <View style={styles.topRow}>
+                <View>
+                  <Text style={t.label}>ОТДЫХ</Text>
+                  <Text
+                    style={[t.metricL, { color: colors.primary }]}
+                    accessibilityLabel={`Отдых, осталось ${Math.ceil(restLeft / 1000)} секунд`}
+                  >
+                    {formatDuration(restLeft)}
+                  </Text>
+                </View>
+                <View style={styles.restButtons}>
+                  <Pill
+                    label="−15"
+                    onPress={() => run(() => adjustRest(account.actions, w.id, -15))}
+                  />
+                  <Pill
+                    label="+15"
+                    onPress={() => run(() => adjustRest(account.actions, w.id, 15))}
+                  />
+                  <Pill
+                    label="Дальше"
+                    strong
+                    onPress={() => run(() => skipRest(account.actions, w.id))}
+                  />
+                </View>
+              </View>
+              <ProgressBar
+                value={w.rest.durationMs - restLeft}
+                max={w.rest.durationMs}
+                label="Прогресс отдыха"
               />
-              <Button label="Завершить тренировку" onPress={() => run(finish)} />
-              <Button kind="ghost" label="Отмена" onPress={() => setFinishing(false)} />
-            </Card>
+            </>
           ) : (
-            <Button label="Завершить" onPress={() => setFinishing(true)} />
+            <View style={styles.topRow}>
+              <View>
+                <Text style={t.label}>
+                  {active ? 'ИДЁТ' : w.status === 'abandoned' ? 'ПРЕРВАНА' : 'ЗАВЕРШЕНА'}
+                </Text>
+                <Text style={t.metricL}>{elapsed}</Text>
+              </View>
+              <View style={{ alignItems: 'flex-end', flexShrink: 1 }}>
+                <Text style={t.bodyStrong}>
+                  {summary.completedSets}/{totalSets} подходов
+                </Text>
+                <Text style={t.caption} numberOfLines={1}>
+                  {active && w.rest
+                    ? 'Отдых окончен'
+                    : summary.tonnageKg
+                      ? `Тоннаж ${Math.round(summary.tonnageKg)} кг`
+                      : ''}
+                </Text>
+              </View>
+            </View>
           )}
-          <Button kind="danger" label="Прервать" onPress={confirmAbandon} />
-        </>
-      ) : null}
-    </Screen>
+          {active && currentName ? (
+            <Text style={t.caption} numberOfLines={1}>
+              Дальше: <Text style={{ color: colors.textPrimary }}>{currentName}</Text>, подход{' '}
+              {nextSetNo}
+            </Text>
+          ) : null}
+        </View>
+
+        <ScrollView contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled">
+          <ErrorText>{error}</ErrorText>
+          {w.exercises.map((se, i) => (
+            <ExerciseCard
+              key={se.id}
+              index={i}
+              se={se}
+              ex={data.exercises.get(se.exerciseId)}
+              extra={data.extra.get(se.id)}
+              active={active}
+              open={!active || se.id === expanded}
+              onToggle={() => setFocus(se.id === expanded ? '' : se.id)}
+              onError={setError}
+              sessionId={w.id}
+            />
+          ))}
+          {!active && w.exercises.length === 0 ? (
+            <Text style={t.bodySecondary}>В тренировке нет упражнений</Text>
+          ) : null}
+        </ScrollView>
+
+        {active ? (
+          <View style={styles.bottomBar}>
+            {finishing ? (
+              <>
+                <Text style={t.bodyStrong}>Насколько тяжело было? 1–10, можно пропустить</Text>
+                <Chips
+                  options={['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'].map((v) => ({
+                    value: v,
+                    label: v,
+                  }))}
+                  value={difficulty}
+                  onChange={setDifficulty}
+                />
+                <Row>
+                  <Button compact kind="ghost" label="Отмена" onPress={() => setFinishing(false)} />
+                  <Button compact label="Завершить" onPress={() => run(finish)} />
+                </Row>
+              </>
+            ) : (
+              <>
+                {!account.user.isGuest ? (
+                  <VoicePanel
+                    workout={w}
+                    names={
+                      new Map(
+                        [...data.exercises].map(
+                          ([exId, ex]) => [exId, ex.nameRu] as [string, string],
+                        ),
+                      )
+                    }
+                    onFinishRequested={() => setFinishing(true)}
+                  />
+                ) : null}
+                <Row>
+                  <Button
+                    compact
+                    kind="secondary"
+                    label="+ Упражнение"
+                    onPress={() =>
+                      router.push({ pathname: '/exercises', params: { sessionId: w.id } })
+                    }
+                  />
+                  <Button compact label="Завершить" onPress={() => setFinishing(true)} />
+                </Row>
+              </>
+            )}
+          </View>
+        ) : null}
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}
+
+interface ExerciseExtra {
+  last: Awaited<ReturnType<typeof lastPerformance>>;
+  rec: ProgressionRecommendation | null;
+}
+
+function Pill({
+  label,
+  onPress,
+  strong,
+}: {
+  label: string;
+  onPress: () => void;
+  strong?: boolean;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.pill,
+        strong && { backgroundColor: colors.primary, borderColor: colors.primary },
+        pressed && { opacity: 0.7 },
+      ]}
+    >
+      <Text style={[t.bodyStrong, { color: strong ? colors.onPrimary : colors.textPrimary }]}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+function LinkAction({
+  label,
+  onPress,
+  danger,
+}: {
+  label: string;
+  onPress: () => void;
+  danger?: boolean;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      hitSlop={6}
+      style={styles.linkAction}
+    >
+      <Text style={[t.caption, { color: danger ? colors.error : colors.primary }]}>{label}</Text>
+    </Pressable>
   );
 }
 
 function ExerciseCard({
+  index,
   se,
   ex,
   extra,
   active,
+  open,
+  onToggle,
   sessionId,
   onError,
 }: {
+  index: number;
   se: SessionExerciseRecord;
   ex: CachedExercise | undefined;
-  extra:
-    | { last: Awaited<ReturnType<typeof lastPerformance>>; rec: ProgressionRecommendation | null }
-    | undefined;
+  extra: ExerciseExtra | undefined;
   active: boolean;
+  open: boolean;
+  onToggle: () => void;
   sessionId: string;
   onError: (m: string | null) => void;
 }) {
   const account = useAccount();
   const tracking = ex?.tracking ?? 'reps';
-  const anyDone = se.sets.some((s) => s.completed);
+  const done = se.sets.filter((s) => s.completed).length;
+  const anyDone = done > 0;
+  const allDone = se.sets.length > 0 && done === se.sets.length;
   const rec = extra?.rec;
+  const name = ex?.nameRu ?? se.exerciseId;
   const applyRec = async () => {
     if (!rec) return;
     for (const s of se.sets.filter((x) => !x.completed))
@@ -276,94 +457,128 @@ function ExerciseCard({
     onError(null);
     fn().catch((e: unknown) => onError(e instanceof Error ? e.message : 'Ошибка'));
   };
+  const showWeight = tracking === 'reps' && se.sets.some((s) => s.loadType !== 'bodyweight');
+  const unit = tracking === 'reps' ? 'повт.' : tracking === 'time' ? 'сек' : 'мин';
 
   return (
-    <Card>
+    <View style={[styles.card, open && active && styles.cardOpen]}>
       <Pressable
-        accessibilityRole="link"
-        onPress={() => router.push(`/exercises/${se.exerciseId}`)}
+        accessibilityRole="button"
+        accessibilityLabel={`${name}, выполнено ${done} из ${se.sets.length}`}
+        accessibilityState={{ expanded: open }}
+        onPress={active ? onToggle : () => router.push(`/exercises/${se.exerciseId}`)}
+        style={styles.cardHeader}
       >
-        <Text style={t.h3}>{ex?.nameRu ?? se.exerciseId}</Text>
-      </Pressable>
-      <Text style={t.caption}>
-        Цель: {formatSetTarget(tracking, se.repMin ?? se.sets[0]?.durationSec ?? null, se.repMax)}
-        {se.restSec ? ` · отдых ${se.restSec} с` : ''}
-        {extra?.last
-          ? ` · прошлый раз: ${extra.last.sets.map((s) => (s.weightKg != null ? `${s.weightKg}×${s.reps ?? '—'}` : (s.reps ?? (s.durationSec ? `${s.durationSec}с` : '—')))).join(', ')}`
-          : ''}
-      </Text>
-      {active && rec && rec.reason !== 'no_data' && !anyDone ? (
-        <View style={{ gap: 4 }}>
-          <Text style={[t.caption, { color: colors.info }]}>
-            Рекомендация: {rec.suggestedWeightKg} кг × {rec.suggestedRepsTarget}.{' '}
-            {PROGRESSION_TEXT[rec.reason]}
+        <View style={[styles.badge, allDone && { backgroundColor: colors.success }]}>
+          <Text style={[t.caption, { color: allDone ? colors.onPrimary : colors.textPrimary }]}>
+            {allDone ? '✓' : index + 1}
           </Text>
-          <Button
-            compact
-            kind="ghost"
-            label="Применить рекомендацию"
-            onPress={() => run(applyRec)}
-          />
         </View>
-      ) : null}
-      {se.sets.map((s, i) => (
-        <SetRow
-          key={s.id}
-          index={i}
-          set={s}
-          tracking={tracking}
-          active={active}
-          sessionId={sessionId}
-          restSec={se.restSec}
-          onError={onError}
-        />
-      ))}
-      {active ? (
-        <Row style={{ flexWrap: 'wrap' }}>
-          <Button
-            compact
-            kind="ghost"
-            label="+ подход"
-            onPress={() => run(() => addSet(account.actions, se.id))}
-          />
-          {!account.user.isGuest ? (
-            <Button
-              compact
-              kind="ghost"
-              label="Техника"
-              onPress={() =>
-                router.push({ pathname: '/coach/technique', params: { exerciseId: se.exerciseId } })
-              }
-            />
+        <Text style={[t.bodyStrong, { flex: 1 }]} numberOfLines={open ? 2 : 1}>
+          {name}
+        </Text>
+        <Text style={t.caption}>
+          {done}/{se.sets.length}
+        </Text>
+        {active ? <Text style={t.caption}>{open ? '▴' : '▾'}</Text> : null}
+      </Pressable>
+      {open ? (
+        <>
+          <Text style={t.caption}>
+            {formatSetTarget(tracking, se.repMin ?? se.sets[0]?.durationSec ?? null, se.repMax)}
+            {se.restSec ? ` · отдых ${se.restSec} с` : ''}
+            {extra?.last
+              ? ` · прошлый раз: ${extra.last.sets.map((s) => (s.weightKg != null ? `${s.weightKg}×${s.reps ?? '—'}` : (s.reps ?? (s.durationSec ? `${s.durationSec}с` : '—')))).join(', ')}`
+              : ''}
+          </Text>
+          {active && rec && rec.reason !== 'no_data' && !anyDone ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Применить рекомендацию"
+              onPress={() => run(applyRec)}
+              style={styles.rec}
+            >
+              <Text style={[t.caption, { color: colors.info, flex: 1 }]}>
+                {rec.suggestedWeightKg} кг × {rec.suggestedRepsTarget}:{' '}
+                {PROGRESSION_TEXT[rec.reason]}
+              </Text>
+              <Text style={[t.caption, { color: colors.primary }]}>Применить</Text>
+            </Pressable>
           ) : null}
-          {!anyDone && ex?.alternativeIds.length ? (
-            <Button
-              compact
-              kind="ghost"
-              label="Заменить"
-              onPress={() =>
-                router.push({
-                  pathname: '/exercises',
-                  params: { sessionId, replace: se.id, only: ex.alternativeIds.join(',') },
-                })
-              }
+          <View style={styles.setsHeader}>
+            <Text style={[t.label, { width: 24 }]}>#</Text>
+            {showWeight ? <Text style={[t.label, styles.colHead]}>КГ</Text> : null}
+            <Text style={[t.label, styles.colHead]}>{unit.toUpperCase()}</Text>
+            <View style={{ width: active ? 88 : 24 }} />
+          </View>
+          {se.sets.map((s, i) => (
+            <SetRow
+              key={s.id}
+              index={i}
+              set={s}
+              prev={extra?.last?.sets[i] ?? null}
+              tracking={tracking}
+              active={active}
+              sessionId={sessionId}
+              restSec={se.restSec}
+              onError={onError}
             />
+          ))}
+          {active ? (
+            <View style={styles.actionsRow}>
+              <LinkAction
+                label="+ подход"
+                onPress={() => run(() => addSet(account.actions, se.id))}
+              />
+              {!anyDone ? (
+                <LinkAction
+                  label="Заменить"
+                  onPress={() =>
+                    router.push({
+                      pathname: '/exercises',
+                      params: {
+                        sessionId,
+                        replace: se.id,
+                        current: se.exerciseId,
+                        similar: ex?.alternativeIds.join(',') ?? '',
+                        muscle: ex?.primaryMuscleId ?? '',
+                      },
+                    })
+                  }
+                />
+              ) : null}
+              {!account.user.isGuest ? (
+                <LinkAction
+                  label="Техника"
+                  onPress={() =>
+                    router.push({
+                      pathname: '/coach/technique',
+                      params: { exerciseId: se.exerciseId },
+                    })
+                  }
+                />
+              ) : null}
+              <LinkAction
+                label="Описание"
+                onPress={() => router.push(`/exercises/${se.exerciseId}`)}
+              />
+              <LinkAction
+                label="Убрать"
+                danger
+                onPress={() => run(() => removeExercise(account.actions, se.id))}
+              />
+            </View>
           ) : null}
-          <Button
-            compact
-            kind="ghost"
-            label="Убрать"
-            onPress={() => run(() => removeExercise(account.actions, se.id))}
-          />
-        </Row>
+        </>
       ) : null}
-    </Card>
+    </View>
   );
 }
 
 function SetRow({
   index,
   set,
+  prev,
   tracking,
   active,
   sessionId,
@@ -372,6 +587,7 @@ function SetRow({
 }: {
   index: number;
   set: SetRecord;
+  prev: { weightKg: number | null; reps: number | null; durationSec: number | null } | null;
   tracking: 'reps' | 'time' | 'cardio';
   active: boolean;
   sessionId: string;
@@ -380,7 +596,7 @@ function SetRow({
 }) {
   const account = useAccount();
   const showWeight = tracking === 'reps' && set.loadType !== 'bodyweight';
-  const amountOf = (s: SetRecord) =>
+  const amountOf = (s: { reps: number | null; durationSec: number | null }): number | null =>
     tracking === 'reps'
       ? s.reps
       : tracking === 'cardio'
@@ -429,43 +645,33 @@ function SetRow({
   };
 
   const unit = tracking === 'reps' ? 'повт.' : tracking === 'time' ? 'сек' : 'мин';
-  const inputStyle = {
-    minWidth: 64,
-    minHeight: 44,
-    paddingHorizontal: spacing.xs,
-    borderRadius: radii.sm,
-    backgroundColor: colors.surfaceSecondary,
-    color: colors.textPrimary,
-    fontSize: 16,
-    textAlign: 'center' as const,
-  };
+  const prevAmount = prev ? amountOf(prev) : null;
+  const editable = active && !set.completed;
 
   return (
-    <Row style={{ opacity: set.completed ? 0.7 : 1 }}>
+    <View style={[styles.setRow, set.completed && styles.setDone]}>
       <Text style={[t.caption, { width: 24 }]}>{index + 1}</Text>
       {showWeight ? (
-        <>
-          <TextInput
-            accessibilityLabel={`Подход ${index + 1}, вес в килограммах`}
-            editable={active && !set.completed}
-            value={weight}
-            onChangeText={setWeight}
-            onEndEditing={() =>
-              void updateSet(account.actions, set.id, { weightKg: num(weight) }).catch(
-                () => undefined,
-              )
-            }
-            keyboardType="decimal-pad"
-            placeholder="кг"
-            placeholderTextColor={colors.disabled}
-            style={inputStyle}
-          />
-          <Text style={t.caption}>кг ×</Text>
-        </>
+        <TextInput
+          accessibilityLabel={`Подход ${index + 1}, вес в килограммах`}
+          editable={editable}
+          value={weight}
+          onChangeText={setWeight}
+          onEndEditing={() =>
+            void updateSet(account.actions, set.id, { weightKg: num(weight) }).catch(
+              () => undefined,
+            )
+          }
+          keyboardType="decimal-pad"
+          placeholder={prev?.weightKg != null ? String(prev.weightKg) : 'кг'}
+          placeholderTextColor={colors.disabled}
+          selectTextOnFocus
+          style={[styles.setInput, !editable && styles.setInputLocked]}
+        />
       ) : null}
       <TextInput
         accessibilityLabel={`Подход ${index + 1}, ${unit}`}
-        editable={active && !set.completed}
+        editable={editable}
         value={amount}
         onChangeText={setAmount}
         onEndEditing={() => {
@@ -476,24 +682,20 @@ function SetRow({
           }).catch(() => undefined);
         }}
         keyboardType="number-pad"
-        placeholder={unit}
+        placeholder={prevAmount != null ? String(prevAmount) : unit}
         placeholderTextColor={colors.disabled}
-        style={inputStyle}
+        selectTextOnFocus
+        style={[styles.setInput, !editable && styles.setInputLocked]}
       />
-      <Text style={t.caption}>{unit}</Text>
       {active ? (
-        <View style={{ marginLeft: 'auto', flexDirection: 'row', gap: 4 }}>
+        <View style={{ flexDirection: 'row', gap: 4, width: 88, justifyContent: 'flex-end' }}>
           {!set.completed ? (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`Удалить подход ${index + 1}`}
               onPress={() => void removeSet(account.actions, set.id)}
-              style={{
-                minWidth: 36,
-                minHeight: 44,
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
+              hitSlop={4}
+              style={styles.removeSet}
             >
               <Text style={t.caption}>✕</Text>
             </Pressable>
@@ -503,14 +705,7 @@ function SetRow({
             accessibilityState={{ checked: set.completed }}
             accessibilityLabel={`Подход ${index + 1} выполнен`}
             onPress={toggle}
-            style={{
-              minWidth: 48,
-              minHeight: 44,
-              borderRadius: radii.sm,
-              alignItems: 'center',
-              justifyContent: 'center',
-              backgroundColor: set.completed ? colors.primary : colors.surfaceSecondary,
-            }}
+            style={[styles.check, set.completed && { backgroundColor: colors.primary }]}
           >
             <Text
               style={[
@@ -522,9 +717,109 @@ function SetRow({
             </Text>
           </Pressable>
         </View>
-      ) : set.completed ? (
-        <Text style={[t.caption, { marginLeft: 'auto', color: colors.success }]}>✓</Text>
-      ) : null}
-    </Row>
+      ) : (
+        <Text
+          style={[
+            t.caption,
+            { width: 24, color: set.completed ? colors.success : colors.disabled },
+          ]}
+        >
+          {set.completed ? '✓' : '—'}
+        </Text>
+      )}
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.background },
+  headerAction: { minHeight: 40, justifyContent: 'center', paddingHorizontal: spacing.xs },
+  topBar: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    gap: spacing.xxs,
+    backgroundColor: colors.card,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.divider,
+  },
+  topRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  restButtons: { flexDirection: 'row', gap: spacing.xxs },
+  pill: {
+    minHeight: 40,
+    minWidth: 52,
+    paddingHorizontal: spacing.sm,
+    borderRadius: radii.pill,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    backgroundColor: colors.surfaceSecondary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  list: { padding: spacing.sm, gap: spacing.xs, paddingBottom: spacing.lg },
+  card: {
+    backgroundColor: colors.card,
+    borderColor: colors.cardBorder,
+    borderWidth: 1,
+    borderRadius: radii.md,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xxs,
+    gap: spacing.xxs,
+  },
+  cardOpen: { borderColor: colors.primary, paddingBottom: spacing.xs },
+  cardHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, minHeight: 44 },
+  badge: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: colors.surfaceSecondary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rec: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    padding: spacing.xs,
+    borderRadius: radii.sm,
+    backgroundColor: colors.surfaceSecondary,
+  },
+  setsHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginTop: 2 },
+  colHead: { flex: 1, textAlign: 'center' },
+  setRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  setDone: { opacity: 0.75 },
+  setInput: {
+    flex: 1,
+    height: 40,
+    paddingHorizontal: spacing.xs,
+    paddingVertical: 0,
+    borderRadius: radii.sm,
+    backgroundColor: colors.surfaceSecondary,
+    color: colors.textPrimary,
+    fontSize: 17,
+    textAlign: 'center',
+  },
+  setInputLocked: { backgroundColor: 'transparent' },
+  removeSet: { width: 32, height: 40, alignItems: 'center', justifyContent: 'center' },
+  check: {
+    width: 48,
+    height: 40,
+    borderRadius: radii.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surfaceSecondary,
+  },
+  actionsRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: spacing.md, rowGap: 0 },
+  linkAction: { minHeight: 36, justifyContent: 'center' },
+  bottomBar: {
+    padding: spacing.sm,
+    gap: spacing.xs,
+    borderTopWidth: 1,
+    borderTopColor: colors.divider,
+    backgroundColor: colors.card,
+  },
+});

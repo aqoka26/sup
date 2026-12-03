@@ -4,13 +4,15 @@ import {
   normalizeReminderSettings,
   planReminders,
   type IsoWeekday,
+  type MealSlot,
   type PlannedNotification,
   type ReminderCategory,
   type ReminderContext,
   type ReminderSettings,
 } from '@volt/calculations';
 import type { SqlExecutor } from '../db/types';
-import { getSetting, setSetting } from '../training/workout';
+import { getProgram } from '../training/catalog';
+import { ACTIVE_PROGRAM_KEY, getSetting, nextDayOf, setSetting } from '../training/workout';
 import { listEvents } from './planner';
 
 export const REMINDER_SETTINGS_KEY = 'reminder_settings';
@@ -95,7 +97,18 @@ export async function loadReminderContext(
              ORDER BY updated_at DESC LIMIT 1) AS goal`,
     [today],
   );
+  const meals = await db.all<{ meal_type_id: string | null }>(
+    `SELECT DISTINCT meal_type_id FROM food_entries WHERE deleted_at IS NULL AND local_date = ?`,
+    [today],
+  );
+  const slots = new Set(['breakfast', 'lunch', 'dinner']);
   return {
+    waterTodayMl: water?.drunk ?? 0,
+    waterGoalMl: water?.goal ?? null,
+    mealsLoggedToday: meals
+      .map((m) => m.meal_type_id?.replace(/^meal-/, '') ?? null)
+      .filter((m): m is MealSlot => m !== null && slots.has(m)),
+    nextWorkoutName: await nextProgramDayName(db),
     workoutWeekdays: await getTrainingWeekdays(db),
     workoutDoneDates: done.map((r) => r.d),
     waterGoalReachedToday:
@@ -163,4 +176,12 @@ export async function scheduleRestEnd(
     'Можно начинать следующий подход',
     endsAtMs,
   );
+}
+
+/** Название следующего дня активной программы — для текста напоминания о тренировке. */
+async function nextProgramDayName(db: SqlExecutor): Promise<string | null> {
+  const pid = await getSetting(db, ACTIVE_PROGRAM_KEY);
+  const program = pid ? await getProgram(db, pid) : null;
+  if (!program) return null;
+  return (await nextDayOf(db, program))?.name ?? null;
 }

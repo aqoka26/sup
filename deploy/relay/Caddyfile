@@ -1,0 +1,17 @@
+# Ретранслятор VOLT FIT AI: принимает запросы приложения в России и передаёт их API на Cloudflare.
+# Домен и секрет берутся из переменных окружения (файл .env рядом с docker-compose.yml).
+{$RELAY_DOMAIN} {
+	encode gzip
+	reverse_proxy {$UPSTREAM_URL} {
+		header_up Host {$UPSTREAM_HOST}
+		header_up X-Relay-Client-IP {remote_host}
+		header_up X-Relay-Secret {$RELAY_SECRET}
+		header_up -X-Forwarded-For
+		flush_interval -1
+		transport http {
+			tls_server_name {$UPSTREAM_HOST}
+			response_header_timeout 120s
+		}
+	}
+	# Журнал запросов не включён: заголовки содержат токены пользователей.
+}
